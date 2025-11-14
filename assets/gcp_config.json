@@ -1,0 +1,6 @@
+{
+  "project_id": "radcert",
+  "bucket_name": "radcert-dicom-uploads",
+  "bucket_url": "https://storage.googleapis.com/radcert-dicom-uploads/",
+  "credentials_path": "/opt/flutter/firebase-admin-sdk.json"
+}

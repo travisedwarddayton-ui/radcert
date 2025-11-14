@@ -1,0 +1,649 @@
+import 'dart:convert';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:http/http.dart' as http;
+import '../providers/dicom_provider.dart';
+import '../models/dicom_image.dart';
+import 'dart:math' as math;
+
+class ViewerScreen extends StatefulWidget {
+  const ViewerScreen({super.key});
+
+  @override
+  State<ViewerScreen> createState() => _ViewerScreenState();
+}
+
+class _ViewerScreenState extends State<ViewerScreen> {
+  double _brightness = 1.0;
+  double _contrast = 1.0;
+  bool _showAnnotations = true;
+
+  @override
+  void initState() {
+    super.initState();
+    // Check if there's a selected image, if not redirect to home
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final provider = context.read<DicomProvider>();
+      if (provider.selectedImage == null) {
+        Navigator.of(context).pop();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('DICOM Viewer'),
+        backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        actions: [
+          IconButton(
+            icon: Icon(_showAnnotations ? Icons.visibility : Icons.visibility_off),
+            onPressed: () {
+              setState(() {
+                _showAnnotations = !_showAnnotations;
+              });
+            },
+            tooltip: 'Toggle Annotations',
+          ),
+          IconButton(
+            icon: const Icon(Icons.info_outline),
+            onPressed: () => _showMetadataDialog(context),
+            tooltip: 'View Metadata',
+          ),
+        ],
+      ),
+      body: Consumer<DicomProvider>(
+        builder: (context, provider, child) {
+          final image = provider.selectedImage;
+          
+          if (image == null) {
+            return const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.arrow_back, size: 48, color: Colors.grey),
+                  SizedBox(height: 16),
+                  Text('No image selected'),
+                  SizedBox(height: 8),
+                  Text('Returning to home...', style: TextStyle(color: Colors.grey)),
+                ],
+              ),
+            );
+          }
+
+          return Row(
+            children: [
+              // Main Viewer Area
+              Expanded(
+                flex: 3,
+                child: Column(
+                  children: [
+                    // Image Controls
+                    Container(
+                      color: Colors.grey.shade100,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                      child: Row(
+                        children: [
+                          const Text('Brightness:'),
+                          Expanded(
+                            child: Slider(
+                              value: _brightness,
+                              min: 0.5,
+                              max: 2.0,
+                              onChanged: (value) {
+                                setState(() {
+                                  _brightness = value;
+                                });
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 16),
+                          const Text('Contrast:'),
+                          Expanded(
+                            child: Slider(
+                              value: _contrast,
+                              min: 0.5,
+                              max: 2.0,
+                              onChanged: (value) {
+                                setState(() {
+                                  _contrast = value;
+                                });
+                              },
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.refresh),
+                            onPressed: () {
+                              setState(() {
+                                _brightness = 1.0;
+                                _contrast = 1.0;
+                              });
+                            },
+                            tooltip: 'Reset',
+                          ),
+                        ],
+                      ),
+                    ),
+                    
+                    // Image Display
+                    Expanded(
+                      child: Container(
+                        color: Colors.black,
+                        child: Center(
+                          child: ColorFiltered(
+                            colorFilter: ColorFilter.matrix(
+                              _getColorMatrix(),
+                            ),
+                            child: Image.memory(
+                              image.imageBytes,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) {
+                                return const Center(
+                                  child: Column(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        Icons.broken_image,
+                                        size: 64,
+                                        color: Colors.grey,
+                                      ),
+                                      SizedBox(height: 16),
+                                      Text(
+                                        'Unable to display image',
+                                        style: TextStyle(color: Colors.grey),
+                                      ),
+                                    ],
+                                  ),
+                                );
+                              },
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Right Sidebar - Annotations & Tools
+              Container(
+                width: 350,
+                color: Colors.grey.shade50,
+                child: Column(
+                  children: [
+                    // Pathology Detection Section
+                    Container(
+                      color: Theme.of(context).colorScheme.primaryContainer,
+                      padding: const EdgeInsets.all(16),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.search),
+                          const SizedBox(width: 8),
+                          const Text(
+                            'Pathology Detection',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const Spacer(),
+                          ElevatedButton.icon(
+                            onPressed: () => _detectPathologies(context, image),
+                            icon: const Icon(Icons.auto_awesome, size: 18),
+                            label: const Text('Detect'),
+                            style: ElevatedButton.styleFrom(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 8,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    // Pathologies List
+                    Expanded(
+                      child: image.pathologies.isEmpty
+                          ? Center(
+                              child: Padding(
+                                padding: const EdgeInsets.all(24.0),
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.analytics_outlined,
+                                      size: 64,
+                                      color: Colors.grey.shade400,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      'No pathologies detected',
+                                      style: TextStyle(
+                                        color: Colors.grey.shade600,
+                                        fontSize: 16,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Click "Detect" to analyze this image',
+                                      style: TextStyle(
+                                        color: Colors.grey.shade500,
+                                        fontSize: 12,
+                                      ),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            )
+                          : ListView.builder(
+                              padding: const EdgeInsets.all(16),
+                              itemCount: image.pathologies.length,
+                              itemBuilder: (context, index) {
+                                final pathology = image.pathologies[index];
+                                return _PathologyCard(
+                                  pathology: pathology,
+                                  onDelete: () {
+                                    provider.removePathology(pathology.id);
+                                  },
+                                );
+                              },
+                            ),
+                    ),
+
+                    // Add Manual Annotation Button
+                    Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: ElevatedButton.icon(
+                        onPressed: () => _addManualAnnotation(context),
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add Manual Annotation'),
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(double.infinity, 48),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  List<double> _getColorMatrix() {
+    // Brightness and contrast adjustment matrix
+    final brightness = (_brightness - 1.0) * 255;
+    final contrast = _contrast;
+    final offset = 128 * (1 - contrast) + brightness;
+
+    return [
+      contrast, 0, 0, 0, offset,
+      0, contrast, 0, 0, offset,
+      0, 0, contrast, 0, offset,
+      0, 0, 0, 1, 0,
+    ];
+  }
+
+  Future<void> _detectPathologies(BuildContext context, DicomImage image) async {
+    // Show loading indicator
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(24.0),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text('Analyzing image with AI...'),
+                SizedBox(height: 8),
+                Text('Running anomaly detection', style: TextStyle(fontSize: 12, color: Colors.grey)),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      // Call AI anomaly detection service
+      final response = await http.post(
+        Uri.parse('https://8082-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai'),
+        headers: {'Content-Type': 'image/png'},
+        body: image.imageBytes,
+      ).timeout(const Duration(seconds: 30));
+
+      if (context.mounted) {
+        Navigator.of(context).pop(); // Close loading dialog
+      }
+
+      if (response.statusCode == 200) {
+        final responseData = json.decode(response.body);
+        
+        if (responseData['success'] == true) {
+          final anomalies = responseData['anomalies'] as List;
+          
+          for (final anomaly in anomalies) {
+            final pathology = PathologyAnnotation(
+              id: anomaly['id'] as String,
+              type: anomaly['type'] as String,
+              description: anomaly['description'] as String,
+              confidence: (anomaly['confidence'] as num).toDouble(),
+              severity: anomaly['severity'] as String,
+            );
+            
+            if (context.mounted) {
+              context.read<DicomProvider>().addPathology(pathology);
+            }
+          }
+
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('AI detected ${anomalies.length} potential findings'),
+                backgroundColor: Colors.green,
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          }
+        } else {
+          throw Exception('Detection failed');
+        }
+      } else {
+        throw Exception('Server error: ${response.statusCode}');
+      }
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.of(context).pop(); // Close loading dialog if open
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Detection error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  void _addManualAnnotation(BuildContext context) {
+    final typeController = TextEditingController();
+    final descriptionController = TextEditingController();
+    String severity = 'Mild';
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Add Manual Annotation'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: typeController,
+                decoration: const InputDecoration(
+                  labelText: 'Finding Type',
+                  hintText: 'e.g., Nodule, Opacity, Mass',
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: descriptionController,
+                decoration: const InputDecoration(
+                  labelText: 'Description',
+                  hintText: 'Detailed description of the finding',
+                ),
+                maxLines: 3,
+              ),
+              const SizedBox(height: 16),
+              DropdownButtonFormField<String>(
+                initialValue: severity,
+                decoration: const InputDecoration(
+                  labelText: 'Severity',
+                ),
+                items: ['Mild', 'Moderate', 'Severe', 'Critical']
+                    .map((s) => DropdownMenuItem(value: s, child: Text(s)))
+                    .toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    severity = value;
+                  }
+                },
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (typeController.text.isNotEmpty &&
+                  descriptionController.text.isNotEmpty) {
+                final pathology = PathologyAnnotation(
+                  id: DateTime.now().millisecondsSinceEpoch.toString(),
+                  type: typeController.text,
+                  description: descriptionController.text,
+                  severity: severity,
+                );
+                
+                context.read<DicomProvider>().addPathology(pathology);
+                Navigator.pop(context);
+              }
+            },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showMetadataDialog(BuildContext context) {
+    final provider = context.read<DicomProvider>();
+    final image = provider.selectedImage;
+    
+    if (image == null) return;
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('DICOM Metadata'),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _MetadataRow('File Name', image.fileName),
+              _MetadataRow('Upload Date', _formatDateTime(image.uploadedAt)),
+              if (image.gcpUrl != null)
+                _MetadataRow('Storage URL', image.gcpUrl!, maxLines: 2),
+              const Divider(height: 24),
+              const Text(
+                'Medical Information',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+              ),
+              const SizedBox(height: 8),
+              if (image.metadata.patientName != null)
+                _MetadataRow('Patient Name', image.metadata.patientName!),
+              if (image.metadata.patientId != null)
+                _MetadataRow('Patient ID', image.metadata.patientId!),
+              if (image.metadata.studyDate != null)
+                _MetadataRow('Study Date', image.metadata.studyDate!),
+              if (image.metadata.modality != null)
+                _MetadataRow('Modality', image.metadata.modality!),
+              if (image.metadata.bodyPart != null)
+                _MetadataRow('Body Part', image.metadata.bodyPart!),
+              if (image.metadata.studyDescription != null)
+                _MetadataRow('Study Description', image.metadata.studyDescription!),
+              if (image.metadata.imageWidth != null)
+                _MetadataRow('Image Size', 
+                  '${image.metadata.imageWidth} x ${image.metadata.imageHeight}'),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDateTime(DateTime date) {
+    return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
+  }
+}
+
+class _MetadataRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final int maxLines;
+
+  const _MetadataRow(this.label, this.value, {this.maxLines = 1});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 120,
+            child: Text(
+              '$label:',
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              maxLines: maxLines,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PathologyCard extends StatelessWidget {
+  final PathologyAnnotation pathology;
+  final VoidCallback onDelete;
+
+  const _PathologyCard({
+    required this.pathology,
+    required this.onDelete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  Icons.medical_information,
+                  color: _getSeverityColor(pathology.severity),
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    pathology.type,
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: _getSeverityColor(pathology.severity).withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    pathology.severity,
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.bold,
+                      color: _getSeverityColor(pathology.severity),
+                    ),
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.delete, size: 18),
+                  onPressed: onDelete,
+                  color: Colors.red.shade400,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              pathology.description,
+              style: const TextStyle(fontSize: 13),
+            ),
+            if (pathology.confidence != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  const Text(
+                    'Confidence: ',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                  ),
+                  Text(
+                    '${(pathology.confidence! * 100).toStringAsFixed(1)}%',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Color _getSeverityColor(String severity) {
+    switch (severity.toLowerCase()) {
+      case 'mild':
+        return Colors.green;
+      case 'moderate':
+        return Colors.orange;
+      case 'severe':
+        return Colors.red;
+      case 'critical':
+        return Colors.red.shade900;
+      default:
+        return Colors.grey;
+    }
+  }
+}

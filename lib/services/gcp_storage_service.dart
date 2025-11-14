@@ -1,0 +1,123 @@
+import 'dart:convert';
+import 'package:http/http.dart' as http;
+import 'package:flutter/foundation.dart';
+
+class GCPStorageService {
+  // Use proxy server for authenticated uploads
+  static const String _uploadProxyEndpoint = 'https://8080-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai';
+  
+  final String projectId;
+  final String bucketName;
+  
+  GCPStorageService({
+    required this.projectId,
+    required this.bucketName,
+  });
+
+  /// Upload DICOM file to GCP Storage bucket via proxy
+  Future<String?> uploadDicomFile({
+    required Uint8List fileBytes,
+    required String fileName,
+    required String contentType,
+  }) async {
+    try {
+      if (kDebugMode) {
+        debugPrint('📤 Uploading file: $fileName');
+        debugPrint('📦 File size: ${fileBytes.length} bytes');
+        debugPrint('🌐 Upload endpoint: $_uploadProxyEndpoint');
+      }
+
+      // Upload via proxy server
+      final uploadUrl = Uri.parse(_uploadProxyEndpoint);
+
+      // Upload file via proxy
+      final response = await http.post(
+        uploadUrl,
+        headers: {
+          'Content-Type': contentType,
+          'Content-Length': fileBytes.length.toString(),
+          'X-Filename': fileName,
+        },
+        body: fileBytes,
+      ).timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          if (kDebugMode) {
+            debugPrint('⏱️ Upload timeout after 30 seconds');
+          }
+          throw Exception('Upload timeout');
+        },
+      );
+
+      if (kDebugMode) {
+        debugPrint('📡 Response status: ${response.statusCode}');
+        debugPrint('📄 Response body: ${response.body}');
+      }
+
+      if (response.statusCode == 200) {
+        final responseData = json.decode(response.body);
+        
+        if (responseData['success'] == true) {
+          final fileUrl = responseData['url'] as String;
+          
+          if (kDebugMode) {
+            debugPrint('✅ Upload successful!');
+            debugPrint('🔗 File URL: $fileUrl');
+          }
+          
+          return fileUrl;
+        } else {
+          if (kDebugMode) {
+            debugPrint('❌ Upload failed: ${responseData['error']}');
+          }
+          return null;
+        }
+      }
+      
+      if (kDebugMode) {
+        debugPrint('❌ Upload failed with status: ${response.statusCode}');
+        debugPrint('Response: ${response.body}');
+      }
+      return null;
+    } catch (e, stackTrace) {
+      if (kDebugMode) {
+        debugPrint('❌ Upload error: $e');
+        debugPrint('Stack trace: $stackTrace');
+      }
+      return null;
+    }
+  }
+
+  /// Get public URL for uploaded file
+  String getFileUrl(String fileName) {
+    return 'https://storage.googleapis.com/$bucketName/$fileName';
+  }
+
+  /// Delete file from bucket
+  Future<bool> deleteFile(String fileName) async {
+    try {
+      final deleteUrl = Uri.parse(
+        'https://storage.googleapis.com/storage/v1/b/$bucketName/o/$fileName'
+      );
+
+      final response = await http.delete(deleteUrl);
+
+      if (response.statusCode == 204) {
+        if (kDebugMode) {
+          debugPrint('✅ File deleted: $fileName');
+        }
+        return true;
+      } else {
+        if (kDebugMode) {
+          debugPrint('❌ Delete failed: ${response.statusCode}');
+        }
+        return false;
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('❌ Delete error: $e');
+      }
+      return false;
+    }
+  }
+}
