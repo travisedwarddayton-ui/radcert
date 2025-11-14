@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 import '../providers/dicom_provider.dart';
@@ -18,6 +20,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
   double _contrast = 1.0;
   bool _showAnnotations = true;
 
+  Uint8List? _annotatedImageBytes;
+  bool _isDetecting = false;
+
   @override
   void initState() {
     super.initState();
@@ -26,6 +31,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
       final provider = context.read<DicomProvider>();
       if (provider.selectedImage == null) {
         Navigator.of(context).pop();
+      } else {
+        // Automatically run detection on load
+        _detectPathologies(context, provider.selectedImage!);
       }
     });
   }
@@ -134,33 +142,87 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       child: Container(
                         color: Colors.black,
                         child: Center(
-                          child: ColorFiltered(
-                            colorFilter: ColorFilter.matrix(
-                              _getColorMatrix(),
-                            ),
-                            child: Image.memory(
-                              image.imageBytes,
-                              fit: BoxFit.contain,
-                              errorBuilder: (context, error, stackTrace) {
-                                return const Center(
-                                  child: Column(
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Icon(
-                                        Icons.broken_image,
-                                        size: 64,
-                                        color: Colors.grey,
+                          child: Stack(
+                            children: [
+                              // Main image with brightness/contrast
+                              ColorFiltered(
+                                colorFilter: ColorFilter.matrix(
+                                  _getColorMatrix(),
+                                ),
+                                child: Image.memory(
+                                  _annotatedImageBytes ?? image.imageBytes,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) {
+                                    return const Center(
+                                      child: Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.broken_image,
+                                            size: 64,
+                                            color: Colors.grey,
+                                          ),
+                                          SizedBox(height: 16),
+                                          Text(
+                                            'Unable to display image',
+                                            style: TextStyle(color: Colors.grey),
+                                          ),
+                                        ],
                                       ),
-                                      SizedBox(height: 16),
-                                      Text(
-                                        'Unable to display image',
-                                        style: TextStyle(color: Colors.grey),
+                                    );
+                                  },
+                                ),
+                              ),
+                              // AI detection indicator
+                              if (_isDetecting)
+                                Positioned(
+                                  top: 16,
+                                  right: 16,
+                                  child: Card(
+                                    color: Colors.black87,
+                                    child: Padding(
+                                      padding: const EdgeInsets.all(12.0),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: const [
+                                          SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white,
+                                            ),
+                                          ),
+                                          SizedBox(width: 8),
+                                          Text(
+                                            'AI Analyzing...',
+                                            style: TextStyle(color: Colors.white),
+                                          ),
+                                        ],
                                       ),
-                                    ],
+                                    ),
                                   ),
-                                );
-                              },
-                            ),
+                                ),
+                              // Toggle overlay button
+                              if (_annotatedImageBytes != null && !_isDetecting)
+                                Positioned(
+                                  top: 16,
+                                  right: 16,
+                                  child: ElevatedButton.icon(
+                                    onPressed: () {
+                                      setState(() {
+                                        _annotatedImageBytes = null;
+                                      });
+                                    },
+                                    icon: const Icon(Icons.remove_red_eye, size: 16),
+                                    label: const Text('Hide Overlays'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.blue,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                            ],
                           ),
                         ),
                       ),
@@ -181,25 +243,31 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       padding: const EdgeInsets.all(16),
                       child: Row(
                         children: [
-                          const Icon(Icons.search),
-                          const SizedBox(width: 8),
-                          const Text(
-                            'Pathology Detection',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 16,
-                            ),
+                          Icon(
+                            _isDetecting ? Icons.psychology : Icons.verified,
+                            color: _isDetecting ? Colors.orange : Colors.green,
                           ),
-                          const Spacer(),
-                          ElevatedButton.icon(
-                            onPressed: () => _detectPathologies(context, image),
-                            icon: const Icon(Icons.auto_awesome, size: 18),
-                            label: const Text('Detect'),
-                            style: ElevatedButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'AI Anomaly Detection',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                                Text(
+                                  _isDetecting 
+                                    ? 'Analyzing image...' 
+                                    : image.pathologies.isEmpty
+                                      ? 'Analysis complete - No anomalies'
+                                      : '${image.pathologies.length} findings detected',
+                                  style: const TextStyle(fontSize: 11, color: Colors.black54),
+                                ),
+                              ],
                             ),
                           ),
                         ],
@@ -222,7 +290,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                     ),
                                     const SizedBox(height: 16),
                                     Text(
-                                      'No pathologies detected',
+                                      _isDetecting 
+                                        ? 'AI analyzing image...'
+                                        : 'No anomalies detected',
                                       style: TextStyle(
                                         color: Colors.grey.shade600,
                                         fontSize: 16,
@@ -231,7 +301,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                     ),
                                     const SizedBox(height: 8),
                                     Text(
-                                      'Click "Detect" to analyze this image',
+                                      _isDetecting
+                                        ? 'Running computer vision analysis'
+                                        : 'This image appears normal with no significant anomalies',
                                       style: TextStyle(
                                         color: Colors.grey.shade500,
                                         fontSize: 12,
@@ -294,40 +366,19 @@ class _ViewerScreenState extends State<ViewerScreen> {
   }
 
   Future<void> _detectPathologies(BuildContext context, DicomImage image) async {
-    // Show loading indicator
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(
-        child: Card(
-          child: Padding(
-            padding: EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CircularProgressIndicator(),
-                SizedBox(height: 16),
-                Text('Analyzing image with AI...'),
-                SizedBox(height: 8),
-                Text('Running anomaly detection', style: TextStyle(fontSize: 12, color: Colors.grey)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
+    if (_isDetecting) return; // Prevent multiple concurrent detections
+    
+    setState(() {
+      _isDetecting = true;
+    });
 
     try {
-      // Call AI anomaly detection service
+      // Call AI anomaly detection service (with visualization)
       final response = await http.post(
         Uri.parse('https://8082-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai'),
         headers: {'Content-Type': 'image/png'},
         body: image.imageBytes,
       ).timeout(const Duration(seconds: 30));
-
-      if (context.mounted) {
-        Navigator.of(context).pop(); // Close loading dialog
-      }
 
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
@@ -335,11 +386,23 @@ class _ViewerScreenState extends State<ViewerScreen> {
         if (responseData['success'] == true) {
           final anomalies = responseData['anomalies'] as List;
           
+          // Get annotated image with visual overlays
+          if (responseData.containsKey('annotated_image')) {
+            final annotatedBase64 = responseData['annotated_image'] as String;
+            setState(() {
+              _annotatedImageBytes = base64.decode(annotatedBase64);
+            });
+          }
+          
+          // Add pathologies with enhanced information
           for (final anomaly in anomalies) {
             final pathology = PathologyAnnotation(
               id: anomaly['id'] as String,
               type: anomaly['type'] as String,
-              description: anomaly['description'] as String,
+              description: '${anomaly['description']}\n\n'
+                  'WHAT IS IT: ${anomaly['what_is_it']}\n\n'
+                  'NORMAL APPEARANCE: ${anomaly['normal_appearance']}\n\n'
+                  'CLINICAL SIGNIFICANCE: ${anomaly['clinical_significance']}',
               confidence: (anomaly['confidence'] as num).toDouble(),
               severity: anomaly['severity'] as String,
             );
@@ -349,31 +412,26 @@ class _ViewerScreenState extends State<ViewerScreen> {
             }
           }
 
-          if (context.mounted) {
+          if (context.mounted && anomalies.isNotEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('AI detected ${anomalies.length} potential findings'),
-                backgroundColor: Colors.green,
-                duration: const Duration(seconds: 3),
+                content: Text('✓ AI detected ${anomalies.length} findings - Check annotated image'),
+                backgroundColor: Colors.blue,
+                duration: const Duration(seconds: 4),
               ),
             );
           }
-        } else {
-          throw Exception('Detection failed');
         }
-      } else {
-        throw Exception('Server error: ${response.statusCode}');
       }
     } catch (e) {
-      if (context.mounted) {
-        Navigator.of(context).pop(); // Close loading dialog if open
-        
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Detection error: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
+      if (kDebugMode) {
+        debugPrint('Detection error: $e');
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isDetecting = false;
+        });
       }
     }
   }
