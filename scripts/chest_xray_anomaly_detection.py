@@ -310,10 +310,13 @@ class ChestXRayDetectionHandler(BaseHTTPRequestHandler):
             strong_edges = edges > edge_threshold
             
             # Look for large lucent areas with adjacent edge (pleural line)
-            lucent_regions = morphology.remove_small_objects(upper_lateral, min_size=600)
+            lucent_regions_clean = morphology.remove_small_objects(upper_lateral, min_size=600)
             
-            labeled_pneumo = measure.label(lucent_regions)
-            pneumo_regions = measure.regionprops(labeled_pneumo, intensity_image=img_enhanced)
+            # Extract matching intensity image region
+            upper_intensity = img_enhanced[:int(height*0.6), :]
+            
+            labeled_pneumo = measure.label(lucent_regions_clean)
+            pneumo_regions = measure.regionprops(labeled_pneumo, intensity_image=upper_intensity)
             
             print(f'   Found {len(pneumo_regions)} potential pneumothorax regions')
             
