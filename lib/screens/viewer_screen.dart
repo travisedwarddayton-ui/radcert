@@ -407,11 +407,6 @@ class _ViewerScreenState extends State<ViewerScreen> {
             severity = 'low';
           }
           
-          // Create description with ensemble details
-          final source = finding['source'] as String;
-          final sourceIcon = source.contains('DL+CV') ? '🟢' : 
-                           source.contains('DeepLearning') ? '🔵' : '🟠';
-          
           final pathology = PathologyAnnotation(
             id: finding['id'] as String,
             type: finding['type'] as String,
@@ -425,12 +420,21 @@ class _ViewerScreenState extends State<ViewerScreen> {
           }
         }
 
-          if (context.mounted && anomalies.isNotEmpty) {
+        if (context.mounted) {
+          if (findings.isNotEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('✓ AI detected ${anomalies.length} findings - Check annotated image'),
-                backgroundColor: Colors.blue,
+                content: Text('✓ AI detected ${findings.length} findings - Check annotated image'),
+                backgroundColor: Colors.green,
                 duration: const Duration(seconds: 4),
+              ),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Text('No anomalies detected'),
+                backgroundColor: Colors.blue,
+                duration: const Duration(seconds: 3),
               ),
             );
           }
@@ -439,6 +443,24 @@ class _ViewerScreenState extends State<ViewerScreen> {
     } catch (e) {
       if (kDebugMode) {
         debugPrint('Detection error: $e');
+      }
+      
+      // Show error to user
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Detection failed: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 6),
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: () {
+                _detectPathologies(context, context.read<DicomProvider>().selectedImage!);
+              },
+            ),
+          ),
+        );
       }
     } finally {
       if (mounted) {
