@@ -373,44 +373,57 @@ class _ViewerScreenState extends State<ViewerScreen> {
     });
 
     try {
-      // Call AI anomaly detection service (with visualization)
+      // Call Ensemble + CAM detection service
       final response = await http.post(
         Uri.parse('https://8082-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai'),
-        headers: {'Content-Type': 'image/png'},
+        headers: {'Content-Type': 'application/octet-stream'},
         body: image.imageBytes,
       ).timeout(const Duration(seconds: 30));
 
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
         
-        if (responseData['success'] == true) {
-          final anomalies = responseData['anomalies'] as List;
-          
-          // Get annotated image with visual overlays
-          if (responseData.containsKey('annotated_image')) {
-            final annotatedBase64 = responseData['annotated_image'] as String;
-            setState(() {
-              _annotatedImageBytes = base64.decode(annotatedBase64);
-            });
+        // New format from ensemble CAM service
+        final findings = responseData['findings'] as List;
+        
+        // Get annotated image with CAM heatmaps
+        if (responseData.containsKey('annotated_image')) {
+          final annotatedBase64 = responseData['annotated_image'] as String;
+          setState(() {
+            _annotatedImageBytes = base64.decode(annotatedBase64);
+          });
+        }
+        
+        // Add pathologies from ensemble findings
+        for (final finding in findings) {
+          // Determine severity based on confidence
+          String severity;
+          final confidence = (finding['confidence'] as num).toDouble();
+          if (confidence >= 0.8) {
+            severity = 'high';
+          } else if (confidence >= 0.6) {
+            severity = 'moderate';
+          } else {
+            severity = 'low';
           }
           
-          // Add pathologies with enhanced information
-          for (final anomaly in anomalies) {
-            final pathology = PathologyAnnotation(
-              id: anomaly['id'] as String,
-              type: anomaly['type'] as String,
-              description: '${anomaly['description']}\n\n'
-                  'WHAT IS IT: ${anomaly['what_is_it']}\n\n'
-                  'NORMAL APPEARANCE: ${anomaly['normal_appearance']}\n\n'
-                  'CLINICAL SIGNIFICANCE: ${anomaly['clinical_significance']}',
-              confidence: (anomaly['confidence'] as num).toDouble(),
-              severity: anomaly['severity'] as String,
-            );
-            
-            if (context.mounted) {
-              context.read<DicomProvider>().addPathology(pathology);
-            }
+          // Create description with ensemble details
+          final source = finding['source'] as String;
+          final sourceIcon = source.contains('DL+CV') ? '🟢' : 
+                           source.contains('DeepLearning') ? '🔵' : '🟠';
+          
+          final pathology = PathologyAnnotation(
+            id: finding['id'] as String,
+            type: finding['type'] as String,
+            description: finding['description'] as String,
+            confidence: confidence,
+            severity: severity,
+          );
+          
+          if (context.mounted) {
+            context.read<DicomProvider>().addPathology(pathology);
           }
+        }
 
           if (context.mounted && anomalies.isNotEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
