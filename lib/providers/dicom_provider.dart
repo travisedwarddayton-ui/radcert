@@ -67,12 +67,14 @@ class DicomProvider with ChangeNotifier {
         throw Exception('Failed to process DICOM file');
       }
 
-      // Upload to GCP Storage
+      // Upload to GCP Storage with metadata for organized storage
       if (_storageService != null) {
         final gcpUrl = await _storageService!.uploadDicomFile(
           fileBytes: fileBytes,
           fileName: fileName,
           contentType: 'application/dicom',
+          patientName: dicomImage.metadata.patientName,
+          modality: dicomImage.metadata.modality,
         );
 
         if (gcpUrl != null) {

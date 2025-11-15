@@ -343,6 +343,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                   onDelete: () {
                                     provider.removePathology(pathology.id);
                                   },
+                                  onTap: () {
+                                    // Show individual CAM heatmap when clicking on finding
+                                    if (_camHeatmaps.isNotEmpty && index < _camHeatmaps.length) {
+                                      _showIndividualCAM(context, _camHeatmaps[index], index);
+                                    }
+                                  },
                                 );
                               },
                             ),
@@ -386,6 +392,31 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   Future<void> _detectPathologies(BuildContext context, DicomImage image) async {
     if (_isDetecting) return; // Prevent multiple concurrent detections
+    
+    // Check if this is a chest X-ray (CR or DX modality)
+    final modality = image.metadata.modality?.toUpperCase();
+    final isChestXray = modality == 'CR' || modality == 'DX' || modality == 'CXR';
+    final bodyPart = image.metadata.bodyPart?.toUpperCase();
+    final isChest = bodyPart != null && (bodyPart.contains('CHEST') || bodyPart.contains('THORAX'));
+    
+    if (!isChestXray && !isChest) {
+      // Show message that AI detection is only for chest X-rays
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('AI detection is only available for Chest X-rays (CR/DX modality). Current modality: ${modality ?? "Unknown"}'),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'OK',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
+          ),
+        );
+      }
+      return;
+    }
     
     setState(() {
       _isDetecting = true;
@@ -663,7 +694,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                             ),
                           ),
                           Text(
-                            '${_camHeatmaps.length} Heatmaps Showing AI Attention Regions',
+                            '${_camHeatmaps.length} Heatmaps - Click any finding to view individually',
                             style: const TextStyle(
                               color: Colors.white70,
                               fontSize: 12,
@@ -686,110 +717,260 @@ class _ViewerScreenState extends State<ViewerScreen> {
                   itemCount: _camHeatmaps.length,
                   itemBuilder: (context, index) {
                     final cam = _camHeatmaps[index];
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 16),
-                      elevation: 4,
+                    return InkWell(
+                      onTap: () {
+                        Navigator.pop(context);
+                        _showIndividualCAM(context, cam, index);
+                      },
+                      child: Card(
+                        margin: const EdgeInsets.only(bottom: 16),
+                        elevation: 4,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Header
+                            Container(
+                              color: Colors.grey.shade200,
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.orange,
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Text(
+                                      'Finding #${index + 1}',
+                                      style: const TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Expanded(
+                                    child: Text(
+                                      cam['pathology'] as String,
+                                      style: const TextStyle(
+                                        fontSize: 18,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 4,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.green.shade100,
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Text(
+                                      '${((cam['confidence'] as double) * 100).toStringAsFixed(1)}%',
+                                      style: TextStyle(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.green.shade900,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Icon(Icons.touch_app, color: Colors.grey),
+                                ],
+                              ),
+                            ),
+                            // CAM heatmap image
+                            Image.memory(
+                              cam['image'] as Uint8List,
+                              fit: BoxFit.contain,
+                              errorBuilder: (context, error, stackTrace) {
+                                return Container(
+                                  height: 300,
+                                  color: Colors.grey.shade300,
+                                  child: const Center(
+                                    child: Icon(Icons.broken_image, size: 48),
+                                  ),
+                                );
+                              },
+                            ),
+                            // Legend
+                            Container(
+                              color: Colors.grey.shade100,
+                              padding: const EdgeInsets.all(12),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 20,
+                                    height: 20,
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        colors: [Colors.red, Colors.yellow, Colors.blue],
+                                      ),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  const Expanded(
+                                    child: Text(
+                                      'Red/Yellow = High attention | Blue = Low attention | Tap to view full screen',
+                                      style: TextStyle(fontSize: 12, color: Colors.black87),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showIndividualCAM(BuildContext context, Map<String, dynamic> cam, int index) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.black,
+        child: Container(
+          width: MediaQuery.of(context).size.width * 0.9,
+          height: MediaQuery.of(context).size.height * 0.9,
+          child: Column(
+            children: [
+              // Header
+              Container(
+                color: Colors.orange.shade700,
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        'Finding #${index + 1}',
+                        style: const TextStyle(
+                          color: Colors.orange,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Header
-                          Container(
-                            color: Colors.grey.shade200,
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.orange,
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Text(
-                                    'Finding #${index + 1}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Text(
-                                    cam['pathology'] as String,
-                                    style: const TextStyle(
-                                      fontSize: 18,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 4,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.green.shade100,
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Text(
-                                    '${((cam['confidence'] as double) * 100).toStringAsFixed(1)}%',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.bold,
-                                      color: Colors.green.shade900,
-                                    ),
-                                  ),
-                                ),
-                              ],
+                          Text(
+                            cam['pathology'] as String,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
                             ),
                           ),
-                          // CAM heatmap image
-                          Image.memory(
-                            cam['image'] as Uint8List,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Container(
-                                height: 300,
-                                color: Colors.grey.shade300,
-                                child: const Center(
-                                  child: Icon(Icons.broken_image, size: 48),
-                                ),
-                              );
-                            },
-                          ),
-                          // Legend
-                          Container(
-                            color: Colors.grey.shade100,
-                            padding: const EdgeInsets.all(12),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 20,
-                                  height: 20,
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [Colors.red, Colors.yellow, Colors.blue],
-                                    ),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                const Expanded(
-                                  child: Text(
-                                    'Red/Yellow = High attention (AI focuses here) | Blue = Low attention',
-                                    style: TextStyle(fontSize: 12, color: Colors.black87),
-                                  ),
-                                ),
-                              ],
+                          Text(
+                            'Confidence: ${((cam['confidence'] as double) * 100).toStringAsFixed(1)}%',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 14,
                             ),
                           ),
                         ],
                       ),
-                    );
-                  },
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+              // Full-size CAM heatmap
+              Expanded(
+                child: InteractiveViewer(
+                  minScale: 0.5,
+                  maxScale: 4.0,
+                  child: Center(
+                    child: Image.memory(
+                      cam['image'] as Uint8List,
+                      fit: BoxFit.contain,
+                      errorBuilder: (context, error, stackTrace) {
+                        return Container(
+                          color: Colors.grey.shade800,
+                          child: const Center(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(Icons.broken_image, size: 64, color: Colors.white54),
+                                SizedBox(height: 16),
+                                Text(
+                                  'Unable to load heatmap',
+                                  style: TextStyle(color: Colors.white54),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+              ),
+              // Legend and controls
+              Container(
+                color: Colors.grey.shade900,
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 30,
+                          height: 30,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [Colors.red, Colors.yellow, Colors.blue],
+                            ),
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            'Red/Yellow = High AI attention (pathology detected here) | Blue = Low attention (normal tissue)',
+                            style: TextStyle(fontSize: 13, color: Colors.white),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Row(
+                      children: [
+                        Icon(Icons.zoom_in, color: Colors.white70, size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          'Pinch to zoom • Pan to explore',
+                          style: TextStyle(fontSize: 12, color: Colors.white70),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
               ),
             ],
@@ -837,15 +1018,19 @@ class _MetadataRow extends StatelessWidget {
 class _PathologyCard extends StatelessWidget {
   final PathologyAnnotation pathology;
   final VoidCallback onDelete;
+  final VoidCallback? onTap;
 
   const _PathologyCard({
     required this.pathology,
     required this.onDelete,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Card(
+    return InkWell(
+      onTap: onTap,
+      child: Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -916,10 +1101,23 @@ class _PathologyCard extends StatelessWidget {
                 ],
               ),
             ],
+            if (onTap != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Icon(Icons.touch_app, size: 16, color: Colors.grey.shade600),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Tap to view CAM heatmap',
+                    style: TextStyle(fontSize: 11, color: Colors.grey.shade600, fontStyle: FontStyle.italic),
+                  ),
+                ],
+              ),
+            ],
           ],
         ),
       ),
-    );
+    ));
   }
 
   Color _getSeverityColor(String severity) {

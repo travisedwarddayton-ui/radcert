@@ -14,15 +14,19 @@ class GCPStorageService {
     required this.bucketName,
   });
 
-  /// Upload DICOM file to GCP Storage bucket via proxy
+  /// Upload DICOM file to GCP Storage bucket via proxy with organized structure
   Future<String?> uploadDicomFile({
     required Uint8List fileBytes,
     required String fileName,
     required String contentType,
+    String? patientName,
+    String? modality,
   }) async {
     try {
       if (kDebugMode) {
         debugPrint('📤 Uploading file: $fileName');
+        debugPrint('👤 Patient: ${patientName ?? "Unknown"}');
+        debugPrint('📊 Modality: ${modality ?? "Unknown"}');
         debugPrint('📦 File size: ${fileBytes.length} bytes');
         debugPrint('🌐 Upload endpoint: $_uploadProxyEndpoint');
       }
@@ -30,14 +34,25 @@ class GCPStorageService {
       // Upload via proxy server
       final uploadUrl = Uri.parse(_uploadProxyEndpoint);
 
+      // Prepare headers with metadata for organized storage
+      final headers = {
+        'Content-Type': contentType,
+        'Content-Length': fileBytes.length.toString(),
+        'X-Filename': fileName,
+      };
+      
+      // Add optional metadata headers
+      if (patientName != null && patientName.isNotEmpty) {
+        headers['X-Patient-Name'] = patientName;
+      }
+      if (modality != null && modality.isNotEmpty) {
+        headers['X-Modality'] = modality;
+      }
+
       // Upload file via proxy
       final response = await http.post(
         uploadUrl,
-        headers: {
-          'Content-Type': contentType,
-          'Content-Length': fileBytes.length.toString(),
-          'X-Filename': fileName,
-        },
+        headers: headers,
         body: fileBytes,
       ).timeout(
         const Duration(seconds: 30),
@@ -59,9 +74,11 @@ class GCPStorageService {
         
         if (responseData['success'] == true) {
           final fileUrl = responseData['url'] as String;
+          final organizedPath = responseData['filename'] as String?;
           
           if (kDebugMode) {
             debugPrint('✅ Upload successful!');
+            debugPrint('📁 Organized path: $organizedPath');
             debugPrint('🔗 File URL: $fileUrl');
           }
           
