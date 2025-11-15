@@ -81,219 +81,188 @@ class _ViewerScreenState extends State<ViewerScreen> {
             );
           }
 
-          return Row(
+          return Column(
             children: [
-              // Main Viewer Area
-              Expanded(
-                flex: 3,
-                child: Column(
+              // Image Controls
+              Container(
+                color: Colors.grey.shade100,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
+                child: Row(
                   children: [
-                    // Image Controls
-                    Container(
-                      color: Colors.grey.shade100,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
-                      ),
-                      child: Row(
-                        children: [
-                          const Text('Brightness:'),
-                          Expanded(
-                            child: Slider(
-                              value: _brightness,
-                              min: 0.5,
-                              max: 2.0,
-                              onChanged: (value) {
-                                setState(() {
-                                  _brightness = value;
-                                });
-                              },
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          const Text('Contrast:'),
-                          Expanded(
-                            child: Slider(
-                              value: _contrast,
-                              min: 0.5,
-                              max: 2.0,
-                              onChanged: (value) {
-                                setState(() {
-                                  _contrast = value;
-                                });
-                              },
-                            ),
-                          ),
-                          IconButton(
-                            icon: const Icon(Icons.refresh),
-                            onPressed: () {
-                              setState(() {
-                                _brightness = 1.0;
-                                _contrast = 1.0;
-                              });
-                            },
-                            tooltip: 'Reset',
-                          ),
-                        ],
+                    const Text('Brightness:'),
+                    Expanded(
+                      child: Slider(
+                        value: _brightness,
+                        min: 0.5,
+                        max: 2.0,
+                        onChanged: (value) {
+                          setState(() {
+                            _brightness = value;
+                          });
+                        },
                       ),
                     ),
-                    
-                    // Image Display
+                    const SizedBox(width: 16),
+                    const Text('Contrast:'),
                     Expanded(
-                      child: Container(
-                        color: Colors.black,
-                        child: Center(
-                          child: Stack(
-                            children: [
-                              // Main image with brightness/contrast
-                              ColorFiltered(
-                                colorFilter: ColorFilter.matrix(
-                                  _getColorMatrix(),
-                                ),
-                                child: Image.memory(
-                                  _annotatedImageBytes ?? image.imageBytes,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stackTrace) {
-                                    return const Center(
-                                      child: Column(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.broken_image,
-                                            size: 64,
-                                            color: Colors.grey,
-                                          ),
-                                          SizedBox(height: 16),
-                                          Text(
-                                            'Unable to display image',
-                                            style: TextStyle(color: Colors.grey),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              // AI detection indicator
-                              if (_isDetecting)
-                                Positioned(
-                                  top: 16,
-                                  right: 16,
-                                  child: Card(
-                                    color: Colors.black87,
-                                    child: Padding(
-                                      padding: const EdgeInsets.all(12.0),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: const [
-                                          SizedBox(
-                                            width: 16,
-                                            height: 16,
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                              color: Colors.white,
-                                            ),
-                                          ),
-                                          SizedBox(width: 8),
-                                          Text(
-                                            'AI Analyzing... (may take 60-90s)',
-                                            style: TextStyle(color: Colors.white, fontSize: 12),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              // CAM viewer and overlay buttons
-                              if (_annotatedImageBytes != null && !_isDetecting)
-                                Positioned(
-                                  top: 16,
-                                  right: 16,
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.end,
-                                    children: [
-                                      // View individual CAM heatmaps button
-                                      if (_camHeatmaps.isNotEmpty)
-                                        ElevatedButton.icon(
-                                          onPressed: () => _showCAMViewer(context),
-                                          icon: const Icon(Icons.grid_view, size: 16),
-                                          label: Text('View ${_camHeatmaps.length} Heatmaps'),
-                                          style: ElevatedButton.styleFrom(
-                                            backgroundColor: Colors.orange,
-                                            foregroundColor: Colors.white,
-                                          ),
-                                        ),
-                                      const SizedBox(height: 8),
-                                      // Hide overlays button
-                                      ElevatedButton.icon(
-                                        onPressed: () {
-                                          setState(() {
-                                            _annotatedImageBytes = null;
-                                          });
-                                        },
-                                        icon: const Icon(Icons.remove_red_eye, size: 16),
-                                        label: const Text('Hide Overlays'),
-                                        style: ElevatedButton.styleFrom(
-                                          backgroundColor: Colors.blue,
-                                          foregroundColor: Colors.white,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                            ],
+                      child: Slider(
+                        value: _contrast,
+                        min: 0.5,
+                        max: 2.0,
+                        onChanged: (value) {
+                          setState(() {
+                            _contrast = value;
+                          });
+                        },
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      onPressed: () {
+                        setState(() {
+                          _brightness = 1.0;
+                          _contrast = 1.0;
+                        });
+                      },
+                      tooltip: 'Reset',
+                    ),
+                    // AI Detection Status Badge
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: _isDetecting 
+                          ? Colors.orange.shade100 
+                          : image.pathologies.isEmpty
+                            ? Colors.grey.shade200
+                            : Colors.green.shade100,
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            _isDetecting ? Icons.psychology : Icons.verified,
+                            color: _isDetecting ? Colors.orange : image.pathologies.isEmpty ? Colors.grey : Colors.green,
+                            size: 18,
                           ),
-                        ),
+                          const SizedBox(width: 6),
+                          Text(
+                            _isDetecting 
+                              ? 'AI Analyzing...' 
+                              : image.pathologies.isEmpty
+                                ? 'No anomalies'
+                                : '${image.pathologies.length} findings',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: _isDetecting ? Colors.orange.shade900 : image.pathologies.isEmpty ? Colors.grey.shade700 : Colors.green.shade900,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ],
                 ),
               ),
+              
+              // Full-width Image Display
+              Expanded(
+                flex: 2,
+                child: Container(
+                  color: Colors.black,
+                  child: Center(
+                    child: Stack(
+                      children: [
+                        // Main image with brightness/contrast
+                        ColorFiltered(
+                          colorFilter: ColorFilter.matrix(
+                            _getColorMatrix(),
+                          ),
+                          child: Image.memory(
+                            _annotatedImageBytes ?? image.imageBytes,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) {
+                              return const Center(
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Icon(
+                                      Icons.broken_image,
+                                      size: 64,
+                                      color: Colors.grey,
+                                    ),
+                                    SizedBox(height: 16),
+                                    Text(
+                                      'Unable to display image',
+                                      style: TextStyle(color: Colors.grey),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        // CAM viewer button
+                        if (_camHeatmaps.isNotEmpty && !_isDetecting)
+                          Positioned(
+                            top: 16,
+                            right: 16,
+                            child: ElevatedButton.icon(
+                              onPressed: () => _showCAMViewer(context),
+                              icon: const Icon(Icons.grid_view, size: 16),
+                              label: Text('View ${_camHeatmaps.length} Heatmaps'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.orange,
+                                foregroundColor: Colors.white,
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
 
-              // Right Sidebar - Annotations & Tools
+              // Findings Section Below Image
               Container(
-                width: 350,
+                height: 300,
                 color: Colors.grey.shade50,
                 child: Column(
                   children: [
-                    // Pathology Detection Section
+                    // Header
                     Container(
                       color: Theme.of(context).colorScheme.primaryContainer,
-                      padding: const EdgeInsets.all(16),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                       child: Row(
                         children: [
                           Icon(
                             _isDetecting ? Icons.psychology : Icons.verified,
                             color: _isDetecting ? Colors.orange : Colors.green,
+                            size: 20,
                           ),
                           const SizedBox(width: 8),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                const Text(
-                                  'AI Anomaly Detection',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    fontSize: 16,
-                                  ),
-                                ),
-                                Text(
-                                  _isDetecting 
-                                    ? 'Analyzing image...' 
-                                    : image.pathologies.isEmpty
-                                      ? 'Analysis complete - No anomalies'
-                                      : '${image.pathologies.length} findings detected',
-                                  style: const TextStyle(fontSize: 11, color: Colors.black54),
-                                ),
-                              ],
+                          const Text(
+                            'AI Anomaly Detection Results',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 15,
                             ),
                           ),
+                          const Spacer(),
+                          if (!image.pathologies.isEmpty && !_isDetecting)
+                            TextButton.icon(
+                              onPressed: () => _addManualAnnotation(context),
+                              icon: const Icon(Icons.add, size: 16),
+                              label: const Text('Add Manual', style: TextStyle(fontSize: 12)),
+                            ),
                         ],
                       ),
                     ),
 
-                    // Pathologies List
+                    // Horizontal Scrolling Findings List
                     Expanded(
                       child: image.pathologies.isEmpty
                           ? Center(
@@ -304,28 +273,17 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                   children: [
                                     Icon(
                                       Icons.analytics_outlined,
-                                      size: 64,
+                                      size: 48,
                                       color: Colors.grey.shade400,
                                     ),
-                                    const SizedBox(height: 16),
+                                    const SizedBox(height: 12),
                                     Text(
                                       _isDetecting 
-                                        ? 'AI analyzing image...'
+                                        ? 'AI analyzing image (may take 60-90s)...'
                                         : 'No anomalies detected',
                                       style: TextStyle(
                                         color: Colors.grey.shade600,
-                                        fontSize: 16,
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      _isDetecting
-                                        ? 'Running computer vision analysis'
-                                        : 'This image appears normal with no significant anomalies',
-                                      style: TextStyle(
-                                        color: Colors.grey.shade500,
-                                        fontSize: 12,
+                                        fontSize: 14,
                                       ),
                                       textAlign: TextAlign.center,
                                     ),
@@ -334,37 +292,29 @@ class _ViewerScreenState extends State<ViewerScreen> {
                               ),
                             )
                           : ListView.builder(
+                              scrollDirection: Axis.horizontal,
                               padding: const EdgeInsets.all(16),
                               itemCount: image.pathologies.length,
                               itemBuilder: (context, index) {
                                 final pathology = image.pathologies[index];
-                                return _PathologyCard(
-                                  pathology: pathology,
-                                  onDelete: () {
-                                    provider.removePathology(pathology.id);
-                                  },
-                                  onTap: () {
-                                    // Show individual CAM heatmap when clicking on finding
-                                    if (_camHeatmaps.isNotEmpty && index < _camHeatmaps.length) {
-                                      _showIndividualCAM(context, _camHeatmaps[index], index);
-                                    }
-                                  },
+                                return Container(
+                                  width: 280,
+                                  margin: const EdgeInsets.only(right: 12),
+                                  child: _PathologyCard(
+                                    pathology: pathology,
+                                    onDelete: () {
+                                      provider.removePathology(pathology.id);
+                                    },
+                                    onTap: () {
+                                      // Show individual CAM heatmap when clicking on finding
+                                      if (_camHeatmaps.isNotEmpty && index < _camHeatmaps.length) {
+                                        _showIndividualCAM(context, _camHeatmaps[index], index);
+                                      }
+                                    },
+                                  ),
                                 );
                               },
                             ),
-                    ),
-
-                    // Add Manual Annotation Button
-                    Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: ElevatedButton.icon(
-                        onPressed: () => _addManualAnnotation(context),
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add Manual Annotation'),
-                        style: ElevatedButton.styleFrom(
-                          minimumSize: const Size(double.infinity, 48),
-                        ),
-                      ),
                     ),
                   ],
                 ),
