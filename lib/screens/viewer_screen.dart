@@ -196,8 +196,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                           ),
                                           SizedBox(width: 8),
                                           Text(
-                                            'AI Analyzing...',
-                                            style: TextStyle(color: Colors.white),
+                                            'AI Analyzing... (may take 60-90s)',
+                                            style: TextStyle(color: Colors.white, fontSize: 12),
                                           ),
                                         ],
                                       ),
@@ -424,11 +424,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
     try {
       // Call Ensemble + CAM detection service
+      // Increased timeout to 90 seconds for AI inference + CAM generation
       final response = await http.post(
         Uri.parse('https://8082-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai'),
         headers: {'Content-Type': 'application/octet-stream'},
         body: image.imageBytes,
-      ).timeout(const Duration(seconds: 30));
+      ).timeout(const Duration(seconds: 90));
 
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
