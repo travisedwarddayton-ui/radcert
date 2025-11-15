@@ -22,6 +22,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   Uint8List? _annotatedImageBytes;
   bool _isDetecting = false;
+  List<Map<String, dynamic>> _camHeatmaps = [];  // Store individual CAM heatmaps
 
   @override
   void initState() {
@@ -203,23 +204,41 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                     ),
                                   ),
                                 ),
-                              // Toggle overlay button
+                              // CAM viewer and overlay buttons
                               if (_annotatedImageBytes != null && !_isDetecting)
                                 Positioned(
                                   top: 16,
                                   right: 16,
-                                  child: ElevatedButton.icon(
-                                    onPressed: () {
-                                      setState(() {
-                                        _annotatedImageBytes = null;
-                                      });
-                                    },
-                                    icon: const Icon(Icons.remove_red_eye, size: 16),
-                                    label: const Text('Hide Overlays'),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.blue,
-                                      foregroundColor: Colors.white,
-                                    ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.end,
+                                    children: [
+                                      // View individual CAM heatmaps button
+                                      if (_camHeatmaps.isNotEmpty)
+                                        ElevatedButton.icon(
+                                          onPressed: () => _showCAMViewer(context),
+                                          icon: const Icon(Icons.grid_view, size: 16),
+                                          label: Text('View ${_camHeatmaps.length} Heatmaps'),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Colors.orange,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                        ),
+                                      const SizedBox(height: 8),
+                                      // Hide overlays button
+                                      ElevatedButton.icon(
+                                        onPressed: () {
+                                          setState(() {
+                                            _annotatedImageBytes = null;
+                                          });
+                                        },
+                                        icon: const Icon(Icons.remove_red_eye, size: 16),
+                                        label: const Text('Hide Overlays'),
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.blue,
+                                          foregroundColor: Colors.white,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                             ],
@@ -391,6 +410,18 @@ class _ViewerScreenState extends State<ViewerScreen> {
           final annotatedBase64 = responseData['annotated_image'] as String;
           setState(() {
             _annotatedImageBytes = base64.decode(annotatedBase64);
+          });
+        }
+        
+        // Get individual CAM heatmaps for scrollable viewing
+        if (responseData.containsKey('cam_heatmaps')) {
+          final camList = responseData['cam_heatmaps'] as List;
+          setState(() {
+            _camHeatmaps = camList.map((cam) => {
+              'pathology': cam['pathology'] as String,
+              'confidence': (cam['confidence'] as num).toDouble(),
+              'image': base64.decode(cam['image'] as String),
+            }).toList();
           });
         }
         
@@ -600,6 +631,172 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   String _formatDateTime(DateTime date) {
     return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
+  }
+
+  void _showCAMViewer(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        child: Container(
+          width: MediaQuery.of(context).size.width * 0.8,
+          height: MediaQuery.of(context).size.height * 0.9,
+          child: Column(
+            children: [
+              // Header
+              Container(
+                color: Colors.orange.shade700,
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    const Icon(Icons.heat_pump, color: Colors.white),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Class Activation Maps (CAM)',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            '${_camHeatmaps.length} Heatmaps Showing AI Attention Regions',
+                            style: const TextStyle(
+                              color: Colors.white70,
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+              // Scrollable heatmap list
+              Expanded(
+                child: ListView.builder(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: _camHeatmaps.length,
+                  itemBuilder: (context, index) {
+                    final cam = _camHeatmaps[index];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 16),
+                      elevation: 4,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Header
+                          Container(
+                            color: Colors.grey.shade200,
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.orange,
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  child: Text(
+                                    'Finding #${index + 1}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    cam['pathology'] as String,
+                                    style: const TextStyle(
+                                      fontSize: 18,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.green.shade100,
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: Text(
+                                    '${((cam['confidence'] as double) * 100).toStringAsFixed(1)}%',
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.green.shade900,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          // CAM heatmap image
+                          Image.memory(
+                            cam['image'] as Uint8List,
+                            fit: BoxFit.contain,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                height: 300,
+                                color: Colors.grey.shade300,
+                                child: const Center(
+                                  child: Icon(Icons.broken_image, size: 48),
+                                ),
+                              );
+                            },
+                          ),
+                          // Legend
+                          Container(
+                            color: Colors.grey.shade100,
+                            padding: const EdgeInsets.all(12),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 20,
+                                  height: 20,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [Colors.red, Colors.yellow, Colors.blue],
+                                    ),
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text(
+                                    'Red/Yellow = High attention (AI focuses here) | Blue = Low attention',
+                                    style: TextStyle(fontSize: 12, color: Colors.black87),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 
