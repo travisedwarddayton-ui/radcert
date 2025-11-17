@@ -4,7 +4,7 @@ import 'package:flutter/foundation.dart';
 
 class GCPStorageService {
   // Use proxy server for authenticated uploads
-  static const String _uploadProxyEndpoint = 'https://8080-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai';
+  static const String _uploadProxyEndpoint = 'https://8080-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai';
   
   final String projectId;
   final String bucketName;

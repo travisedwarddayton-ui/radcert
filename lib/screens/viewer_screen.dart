@@ -261,7 +261,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
       // Call MEDICAL-GRADE detection service (TorchXRayVision)
       // Trained on 224,000+ chest X-rays for 80-85% accuracy
       final response = await http.post(
-        Uri.parse('https://8083-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai'),
+        Uri.parse('https://8083-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai'),
         headers: {'Content-Type': 'application/octet-stream'},
         body: image.imageBytes,
       ).timeout(const Duration(seconds: 60));
