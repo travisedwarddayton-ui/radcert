@@ -43,7 +43,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('DICOM Viewer'),
+        title: const Text('RadCert Radiology Workstation'),
         backgroundColor: Theme.of(context).colorScheme.primaryContainer,
         actions: [
           IconButton(
@@ -81,244 +81,129 @@ class _ViewerScreenState extends State<ViewerScreen> {
             );
           }
 
-          return Column(
+          // 3-Column Radiology Workstation Layout
+          return Row(
             children: [
-              // Image Controls
-              Container(
-                color: Colors.grey.shade100,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
-                child: Row(
+              // LEFT SIDEBAR - Case Studies List
+              _buildCaseStudiesSidebar(context, provider),
+              
+              // CENTER - DICOM Viewer
+              Expanded(
+                flex: 3,
+                child: Column(
                   children: [
-                    const Text('Brightness:'),
-                    Expanded(
-                      child: Slider(
-                        value: _brightness,
-                        min: 0.5,
-                        max: 2.0,
-                        onChanged: (value) {
-                          setState(() {
-                            _brightness = value;
-                          });
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    const Text('Contrast:'),
-                    Expanded(
-                      child: Slider(
-                        value: _contrast,
-                        min: 0.5,
-                        max: 2.0,
-                        onChanged: (value) {
-                          setState(() {
-                            _contrast = value;
-                          });
-                        },
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.refresh),
-                      onPressed: () {
-                        setState(() {
-                          _brightness = 1.0;
-                          _contrast = 1.0;
-                        });
-                      },
-                      tooltip: 'Reset',
-                    ),
-                    // AI Detection Status Badge
+                    // Image Controls
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: _isDetecting 
-                          ? Colors.orange.shade100 
-                          : image.pathologies.isEmpty
-                            ? Colors.grey.shade200
-                            : Colors.green.shade100,
-                        borderRadius: BorderRadius.circular(20),
+                      color: Colors.grey.shade100,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
                       ),
                       child: Row(
-                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(
-                            _isDetecting ? Icons.psychology : Icons.verified,
-                            color: _isDetecting ? Colors.orange : image.pathologies.isEmpty ? Colors.grey : Colors.green,
-                            size: 18,
-                          ),
-                          const SizedBox(width: 6),
-                          Text(
-                            _isDetecting 
-                              ? 'AI Analyzing...' 
-                              : image.pathologies.isEmpty
-                                ? 'No anomalies'
-                                : '${image.pathologies.length} findings',
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: _isDetecting ? Colors.orange.shade900 : image.pathologies.isEmpty ? Colors.grey.shade700 : Colors.green.shade900,
+                          const Text('Brightness:', style: TextStyle(fontSize: 12)),
+                          Expanded(
+                            child: Slider(
+                              value: _brightness,
+                              min: 0.5,
+                              max: 2.0,
+                              onChanged: (value) {
+                                setState(() {
+                                  _brightness = value;
+                                });
+                              },
                             ),
                           ),
+                          const SizedBox(width: 8),
+                          const Text('Contrast:', style: TextStyle(fontSize: 12)),
+                          Expanded(
+                            child: Slider(
+                              value: _contrast,
+                              min: 0.5,
+                              max: 2.0,
+                              onChanged: (value) {
+                                setState(() {
+                                  _contrast = value;
+                                });
+                              },
+                            ),
+                          ),
+                          IconButton(
+                            icon: const Icon(Icons.refresh, size: 20),
+                            onPressed: () {
+                              setState(() {
+                                _brightness = 1.0;
+                                _contrast = 1.0;
+                              });
+                            },
+                            tooltip: 'Reset',
+                          ),
                         ],
+                      ),
+                    ),
+                    
+                    // Image Display
+                    Expanded(
+                      child: Container(
+                        color: Colors.black,
+                        child: Center(
+                          child: Stack(
+                            children: [
+                              // Main image with brightness/contrast
+                              ColorFiltered(
+                                colorFilter: ColorFilter.matrix(
+                                  _getColorMatrix(),
+                                ),
+                                child: Image.memory(
+                                  _annotatedImageBytes ?? image.imageBytes,
+                                  fit: BoxFit.contain,
+                                  errorBuilder: (context, error, stackTrace) {
+                                    return const Center(
+                                      child: Column(
+                                        mainAxisAlignment: MainAxisAlignment.center,
+                                        children: [
+                                          Icon(
+                                            Icons.broken_image,
+                                            size: 64,
+                                            color: Colors.grey,
+                                          ),
+                                          SizedBox(height: 16),
+                                          Text(
+                                            'Unable to display image',
+                                            style: TextStyle(color: Colors.grey),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                              ),
+                              // CAM viewer button
+                              if (_camHeatmaps.isNotEmpty && !_isDetecting)
+                                Positioned(
+                                  top: 16,
+                                  right: 16,
+                                  child: ElevatedButton.icon(
+                                    onPressed: () => _showCAMViewer(context),
+                                    icon: const Icon(Icons.grid_view, size: 16),
+                                    label: Text('View ${_camHeatmaps.length} Heatmaps'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: Colors.orange,
+                                      foregroundColor: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
               
-              // Full-width Image Display
-              Expanded(
-                flex: 2,
-                child: Container(
-                  color: Colors.black,
-                  child: Center(
-                    child: Stack(
-                      children: [
-                        // Main image with brightness/contrast
-                        ColorFiltered(
-                          colorFilter: ColorFilter.matrix(
-                            _getColorMatrix(),
-                          ),
-                          child: Image.memory(
-                            _annotatedImageBytes ?? image.imageBytes,
-                            fit: BoxFit.contain,
-                            errorBuilder: (context, error, stackTrace) {
-                              return const Center(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.broken_image,
-                                      size: 64,
-                                      color: Colors.grey,
-                                    ),
-                                    SizedBox(height: 16),
-                                    Text(
-                                      'Unable to display image',
-                                      style: TextStyle(color: Colors.grey),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-                        // CAM viewer button
-                        if (_camHeatmaps.isNotEmpty && !_isDetecting)
-                          Positioned(
-                            top: 16,
-                            right: 16,
-                            child: ElevatedButton.icon(
-                              onPressed: () => _showCAMViewer(context),
-                              icon: const Icon(Icons.grid_view, size: 16),
-                              label: Text('View ${_camHeatmaps.length} Heatmaps'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.orange,
-                                foregroundColor: Colors.white,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-
-              // Findings Section Below Image
-              Container(
-                height: 300,
-                color: Colors.grey.shade50,
-                child: Column(
-                  children: [
-                    // Header
-                    Container(
-                      color: Theme.of(context).colorScheme.primaryContainer,
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      child: Row(
-                        children: [
-                          Icon(
-                            _isDetecting ? Icons.psychology : Icons.verified,
-                            color: _isDetecting ? Colors.orange : Colors.green,
-                            size: 20,
-                          ),
-                          const SizedBox(width: 8),
-                          const Text(
-                            'AI Anomaly Detection Results',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 15,
-                            ),
-                          ),
-                          const Spacer(),
-                          if (!image.pathologies.isEmpty && !_isDetecting)
-                            TextButton.icon(
-                              onPressed: () => _addManualAnnotation(context),
-                              icon: const Icon(Icons.add, size: 16),
-                              label: const Text('Add Manual', style: TextStyle(fontSize: 12)),
-                            ),
-                        ],
-                      ),
-                    ),
-
-                    // Horizontal Scrolling Findings List
-                    Expanded(
-                      child: image.pathologies.isEmpty
-                          ? Center(
-                              child: Padding(
-                                padding: const EdgeInsets.all(24.0),
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.analytics_outlined,
-                                      size: 48,
-                                      color: Colors.grey.shade400,
-                                    ),
-                                    const SizedBox(height: 12),
-                                    Text(
-                                      _isDetecting 
-                                        ? 'Medical-grade AI analyzing (30-45s)...'
-                                        : 'No anomalies detected',
-                                      style: TextStyle(
-                                        color: Colors.grey.shade600,
-                                        fontSize: 14,
-                                      ),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            )
-                          : ListView.builder(
-                              scrollDirection: Axis.horizontal,
-                              padding: const EdgeInsets.all(16),
-                              itemCount: image.pathologies.length,
-                              itemBuilder: (context, index) {
-                                final pathology = image.pathologies[index];
-                                return Container(
-                                  width: 280,
-                                  margin: const EdgeInsets.only(right: 12),
-                                  child: _PathologyCard(
-                                    pathology: pathology,
-                                    onDelete: () {
-                                      provider.removePathology(pathology.id);
-                                    },
-                                    onTap: () {
-                                      // Show individual CAM heatmap when clicking on finding
-                                      if (_camHeatmaps.isNotEmpty && index < _camHeatmaps.length) {
-                                        _showIndividualCAM(context, _camHeatmaps[index], index);
-                                      }
-                                    },
-                                  ),
-                                );
-                              },
-                            ),
-                    ),
-                  ],
-                ),
-              ),
+              // RIGHT SIDEBAR - AI Anomalies
+              _buildAnomaliesSidebar(context, provider, image),
             ],
           );
         },
@@ -930,6 +815,622 @@ class _ViewerScreenState extends State<ViewerScreen> {
       ),
     );
   }
+
+  /// LEFT SIDEBAR - Case Studies List
+  Widget _buildCaseStudiesSidebar(BuildContext context, DicomProvider provider) {
+    final uploadedImages = provider.uploadedImages;
+    
+    return Container(
+      width: 280,
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        border: Border(
+          right: BorderSide(color: Colors.grey.shade300),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.primaryContainer,
+              border: Border(
+                bottom: BorderSide(color: Colors.grey.shade300),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.folder_open,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 20,
+                ),
+                const SizedBox(width: 8),
+                const Text(
+                  'Patient Cases',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 16,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Case Count
+          if (uploadedImages.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Text(
+                '${uploadedImages.length} case${uploadedImages.length != 1 ? 's' : ''} loaded',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.grey.shade700,
+                ),
+              ),
+            ),
+
+          // Case List
+          Expanded(
+            child: uploadedImages.isEmpty
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.medical_services_outlined,
+                            size: 48,
+                            color: Colors.grey.shade400,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No cases loaded',
+                            style: TextStyle(
+                              color: Colors.grey.shade600,
+                              fontSize: 13,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Upload DICOM files to begin',
+                            style: TextStyle(
+                              color: Colors.grey.shade500,
+                              fontSize: 11,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : ListView.builder(
+                    itemCount: uploadedImages.length,
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    itemBuilder: (context, index) {
+                      final caseImage = uploadedImages[index];
+                      final isSelected = provider.selectedImage?.id == caseImage.id;
+
+                      return InkWell(
+                        onTap: () {
+                          provider.selectImage(caseImage);
+                          _detectPathologies(context, caseImage);
+                        },
+                        child: Container(
+                          margin: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: isSelected
+                                ? Theme.of(context).colorScheme.primaryContainer
+                                : Colors.white,
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(
+                              color: isSelected
+                                  ? Theme.of(context).colorScheme.primary
+                                  : Colors.grey.shade300,
+                              width: isSelected ? 2 : 1,
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              // Patient Name
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.person,
+                                    size: 16,
+                                    color: isSelected
+                                        ? Theme.of(context).colorScheme.primary
+                                        : Colors.grey.shade700,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      caseImage.metadata.patientName ?? 'Unknown Patient',
+                                      style: TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                        fontSize: 13,
+                                        color: isSelected
+                                            ? Theme.of(context).colorScheme.primary
+                                            : Colors.black87,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+
+                              // Modality
+                              Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.blue.shade100,
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Text(
+                                      caseImage.metadata.modality ?? 'N/A',
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.bold,
+                                        color: Colors.blue.shade900,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      caseImage.metadata.bodyPart ?? 'Unknown',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: Colors.grey.shade700,
+                                      ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+
+                              // Study Date
+                              if (caseImage.metadata.studyDate != null) ...[
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Icons.calendar_today,
+                                      size: 11,
+                                      color: Colors.grey.shade600,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      caseImage.metadata.studyDate!,
+                                      style: TextStyle(
+                                        fontSize: 10,
+                                        color: Colors.grey.shade600,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ],
+
+                              // Pathology Badge
+                              if (caseImage.pathologies.isNotEmpty) ...[
+                                const SizedBox(height: 6),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 6,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.red.shade100,
+                                    borderRadius: BorderRadius.circular(4),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.warning_amber_rounded,
+                                        size: 12,
+                                        color: Colors.red.shade900,
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        '${caseImage.pathologies.length} finding${caseImage.pathologies.length != 1 ? 's' : ''}',
+                                        style: TextStyle(
+                                          fontSize: 10,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.red.shade900,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// RIGHT SIDEBAR - AI Anomalies
+  Widget _buildAnomaliesSidebar(BuildContext context, DicomProvider provider, DicomImage image) {
+    return Container(
+      width: 320,
+      decoration: BoxDecoration(
+        color: Colors.grey.shade50,
+        border: Border(
+          left: BorderSide(color: Colors.grey.shade300),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: _isDetecting
+                  ? Colors.orange.shade100
+                  : image.pathologies.isEmpty
+                      ? Colors.grey.shade200
+                      : Colors.red.shade100,
+              border: Border(
+                bottom: BorderSide(color: Colors.grey.shade300),
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      _isDetecting ? Icons.psychology : Icons.analytics,
+                      color: _isDetecting
+                          ? Colors.orange.shade900
+                          : image.pathologies.isEmpty
+                              ? Colors.grey.shade700
+                              : Colors.red.shade900,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'AI Anomaly Detection',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                        color: _isDetecting
+                            ? Colors.orange.shade900
+                            : image.pathologies.isEmpty
+                                ? Colors.grey.shade900
+                                : Colors.red.shade900,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _isDetecting
+                            ? Colors.orange.shade200
+                            : image.pathologies.isEmpty
+                                ? Colors.grey.shade300
+                                : Colors.red.shade200,
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Text(
+                        _isDetecting
+                            ? 'Analyzing...'
+                            : image.pathologies.isEmpty
+                                ? 'No Anomalies'
+                                : '${image.pathologies.length} Finding${image.pathologies.length != 1 ? 's' : ''}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: _isDetecting
+                              ? Colors.orange.shade900
+                              : image.pathologies.isEmpty
+                                  ? Colors.grey.shade700
+                                  : Colors.red.shade900,
+                        ),
+                      ),
+                    ),
+                    const Spacer(),
+                    if (!_isDetecting)
+                      IconButton(
+                        icon: const Icon(Icons.refresh, size: 18),
+                        onPressed: () => _detectPathologies(context, image),
+                        tooltip: 'Re-run Detection',
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+
+          // Findings List
+          Expanded(
+            child: _isDetecting
+                ? Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const CircularProgressIndicator(),
+                          const SizedBox(height: 16),
+                          Text(
+                            'Medical-grade AI analyzing...',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: Colors.orange.shade900,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'This may take 30-45 seconds',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: Colors.grey.shade600,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                : image.pathologies.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(24),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.check_circle_outline,
+                                size: 48,
+                                color: Colors.grey.shade400,
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'No anomalies detected',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.grey.shade700,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                              const SizedBox(height: 8),
+                              Text(
+                                'The AI analysis found no significant pathologies',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey.shade600,
+                                ),
+                                textAlign: TextAlign.center,
+                              ),
+                            ],
+                          ),
+                        ),
+                      )
+                    : ListView.builder(
+                        itemCount: image.pathologies.length,
+                        padding: const EdgeInsets.all(12),
+                        itemBuilder: (context, index) {
+                          final pathology = image.pathologies[index];
+                          
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 12),
+                            child: Material(
+                              borderRadius: BorderRadius.circular(8),
+                              elevation: 2,
+                              child: InkWell(
+                                onTap: () {
+                                  // Show individual CAM heatmap when clicking on finding
+                                  if (_camHeatmaps.isNotEmpty && index < _camHeatmaps.length) {
+                                    _showIndividualCAM(context, _camHeatmaps[index], index);
+                                  }
+                                },
+                                borderRadius: BorderRadius.circular(8),
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: _getSeverityColor(pathology.severity),
+                                      width: 2,
+                                    ),
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      // Header Row
+                                      Row(
+                                        children: [
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 4,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: _getSeverityColor(pathology.severity).withValues(alpha: 0.2),
+                                              borderRadius: BorderRadius.circular(4),
+                                            ),
+                                            child: Text(
+                                              pathology.severity.toUpperCase(),
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                                color: _getSeverityColor(pathology.severity),
+                                              ),
+                                            ),
+                                          ),
+                                          const Spacer(),
+                                          IconButton(
+                                            icon: const Icon(Icons.delete, size: 16),
+                                            onPressed: () {
+                                              provider.removePathology(pathology.id);
+                                            },
+                                            color: Colors.red.shade400,
+                                            padding: EdgeInsets.zero,
+                                            constraints: const BoxConstraints(),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+
+                                      // Pathology Type
+                                      Text(
+                                        pathology.type,
+                                        style: const TextStyle(
+                                          fontSize: 15,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+
+                                      // Description
+                                      Text(
+                                        pathology.description,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          color: Colors.grey.shade700,
+                                        ),
+                                      ),
+
+                                      // Confidence
+                                      if (pathology.confidence != null) ...[
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Expanded(
+                                              child: LinearProgressIndicator(
+                                                value: pathology.confidence!,
+                                                backgroundColor: Colors.grey.shade200,
+                                                valueColor: AlwaysStoppedAnimation(
+                                                  _getSeverityColor(pathology.severity),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text(
+                                              '${(pathology.confidence! * 100).toStringAsFixed(1)}%',
+                                              style: TextStyle(
+                                                fontSize: 11,
+                                                fontWeight: FontWeight.bold,
+                                                color: _getSeverityColor(pathology.severity),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+
+                                      // Tap hint
+                                      if (_camHeatmaps.isNotEmpty && index < _camHeatmaps.length) ...[
+                                        const SizedBox(height: 8),
+                                        Row(
+                                          children: [
+                                            Icon(
+                                              Icons.touch_app,
+                                              size: 14,
+                                              color: Colors.grey.shade600,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              'Tap to view CAM heatmap',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                color: Colors.grey.shade600,
+                                                fontStyle: FontStyle.italic,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+          ),
+
+          // Footer - CAM Heatmap Button
+          if (_camHeatmaps.isNotEmpty && !_isDetecting)
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.grey.shade100,
+                border: Border(
+                  top: BorderSide(color: Colors.grey.shade300),
+                ),
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton.icon(
+                  onPressed: () => _showCAMViewer(context),
+                  icon: const Icon(Icons.grid_view, size: 18),
+                  label: Text('View All ${_camHeatmaps.length} Heatmaps'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.orange,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Color _getSeverityColor(String severity) {
+    switch (severity.toLowerCase()) {
+      case 'mild':
+        return Colors.green;
+      case 'moderate':
+        return Colors.orange;
+      case 'severe':
+        return Colors.red;
+      case 'critical':
+        return Colors.red.shade900;
+      default:
+        return Colors.grey;
+    }
+  }
 }
 
 class _MetadataRow extends StatelessWidget {
@@ -1085,4 +1586,5 @@ class _PathologyCard extends StatelessWidget {
         return Colors.grey;
     }
   }
+
 }
