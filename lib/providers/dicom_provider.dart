@@ -114,11 +114,20 @@ class DicomProvider with ChangeNotifier {
 
   /// Load existing cases from GCP Storage on app startup
   Future<void> loadExistingCases() async {
+    if (kDebugMode) {
+      debugPrint('🚀 loadExistingCases() called');
+      debugPrint('📡 Storage service initialized: ${_storageService != null}');
+    }
+    
     if (_storageService == null) {
       if (kDebugMode) {
-        debugPrint('⚠️ Storage service not initialized');
+        debugPrint('⚠️ Storage service not initialized - initializing now...');
       }
-      return;
+      await initializeGCPStorage();
+      if (_storageService == null) {
+        debugPrint('❌ Failed to initialize storage service');
+        return;
+      }
     }
 
     try {
@@ -133,6 +142,9 @@ class DicomProvider with ChangeNotifier {
 
       if (kDebugMode) {
         debugPrint('📦 Found ${files.length} cases to load');
+        if (files.isNotEmpty) {
+          debugPrint('📝 First file: ${files.first}');
+        }
       }
 
       for (final file in files) {
@@ -178,20 +190,20 @@ class DicomProvider with ChangeNotifier {
 
   /// Extract patient name from organized path
   String _extractPatientFromPath(String path) {
-    // Path format: patients/{patient_name}/{modality}/{filename}
+    // Path format: {patient_name}/{modality}/{filename}
     final parts = path.split('/');
-    if (parts.length >= 2 && parts[0] == 'patients') {
-      return parts[1].replaceAll('_', ' ');
+    if (parts.isNotEmpty) {
+      return parts[0].replaceAll('_', ' ');
     }
     return 'Unknown Patient';
   }
 
   /// Extract modality from organized path
   String _extractModalityFromPath(String path) {
-    // Path format: patients/{patient_name}/{modality}/{filename}
+    // Path format: {patient_name}/{modality}/{filename}
     final parts = path.split('/');
-    if (parts.length >= 3 && parts[0] == 'patients') {
-      return parts[2].toUpperCase();
+    if (parts.length >= 2) {
+      return parts[1].toUpperCase();
     }
     return 'CR'; // Default to CR (Computed Radiography)
   }

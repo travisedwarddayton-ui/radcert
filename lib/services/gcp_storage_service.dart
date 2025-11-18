@@ -110,6 +110,7 @@ class GCPStorageService {
     try {
       if (kDebugMode) {
         debugPrint('📋 Listing DICOM files from bucket: $bucketName');
+        debugPrint('🌐 Calling endpoint: $_uploadProxyEndpoint/list');
       }
 
       // Call list endpoint via proxy
@@ -119,14 +120,27 @@ class GCPStorageService {
         const Duration(seconds: 30),
       );
 
+      if (kDebugMode) {
+        debugPrint('📡 Response status: ${response.statusCode}');
+        debugPrint('📄 Response body length: ${response.body.length}');
+      }
+
       if (response.statusCode == 200) {
         final responseData = json.decode(response.body);
+        
+        if (kDebugMode) {
+          debugPrint('✅ Response decoded successfully');
+          debugPrint('📊 Success flag: ${responseData['success']}');
+        }
         
         if (responseData['success'] == true) {
           final files = responseData['files'] as List<dynamic>;
           
           if (kDebugMode) {
             debugPrint('✅ Found ${files.length} DICOM files in bucket');
+            if (files.isNotEmpty) {
+              debugPrint('📝 Sample file: ${files.first['name']} - Patient: ${files.first['patient_name']}');
+            }
           }
           
           return files.map((file) => {
@@ -142,11 +156,13 @@ class GCPStorageService {
       
       if (kDebugMode) {
         debugPrint('❌ Failed to list files: ${response.statusCode}');
+        debugPrint('❌ Response body: ${response.body.substring(0, 200)}');
       }
       return [];
-    } catch (e) {
+    } catch (e, stackTrace) {
       if (kDebugMode) {
         debugPrint('❌ Error listing files: $e');
+        debugPrint('❌ Stack trace: $stackTrace');
       }
       return [];
     }
