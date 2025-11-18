@@ -257,11 +257,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
     
     if (isChest) {
       // CHEST X-RAYS → Medical-Grade TorchXRayVision AI (port 8083)
-      aiEndpoint = 'https://8083-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai';
+      aiEndpoint = 'https://8083-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai';
       aiServiceName = 'TorchXRayVision (Medical-Grade Chest AI)';
     } else {
       // NON-CHEST IMAGES → Multi-Purpose AI Ensemble (port 8084)
-      aiEndpoint = 'https://8084-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai';
+      aiEndpoint = 'https://8084-igw9baqavkkwm9ak1zoyy-de59bda9.sandbox.novita.ai';
       aiServiceName = 'Multi-Purpose AI Ensemble';
     }
     
