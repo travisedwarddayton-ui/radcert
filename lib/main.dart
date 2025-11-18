@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'providers/dicom_provider.dart';
-import 'screens/home_screen.dart';
+import 'screens/professional_home_screen.dart';
 
 void main() {
   runApp(const RadCertApp());
@@ -42,7 +42,7 @@ class RadCertApp extends StatelessWidget {
             ),
           ),
         ),
-        home: const HomeScreen(),
+        home: const ProfessionalHomeScreen(),
       ),
     );
   }
