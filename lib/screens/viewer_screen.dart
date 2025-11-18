@@ -237,8 +237,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 ),
               ),
               
-              // RIGHT SIDEBAR - AI Anomalies
-              _buildAnomaliesSidebar(context, provider, image),
+              // RIGHT SIDEBAR - AI Anomalies (Desktop only)
+              if (!isMobile)
+                _buildAnomaliesSidebar(context, provider, image),
             ],
           );
         },
@@ -249,6 +250,43 @@ class _ViewerScreenState extends State<ViewerScreen> {
               builder: (context, provider, child) {
                 return Drawer(
                   child: _buildCaseStudiesSidebar(context, provider),
+                );
+              },
+            )
+          : null,
+      // MOBILE FAB - AI Findings
+      floatingActionButton: isMobile
+          ? Consumer<DicomProvider>(
+              builder: (context, provider, child) {
+                final image = provider.selectedImage;
+                if (image == null) return const SizedBox.shrink();
+                
+                final findingsCount = image.pathologies.length;
+                return FloatingActionButton.extended(
+                  onPressed: () {
+                    showModalBottomSheet(
+                      context: context,
+                      isScrollControlled: true,
+                      builder: (context) => DraggableScrollableSheet(
+                        initialChildSize: 0.7,
+                        minChildSize: 0.3,
+                        maxChildSize: 0.95,
+                        expand: false,
+                        builder: (context, scrollController) {
+                          return _buildAnomaliesSidebar(context, provider, image);
+                        },
+                      ),
+                    );
+                  },
+                  icon: Icon(
+                    findingsCount > 0 ? Icons.warning_amber_rounded : Icons.analytics,
+                    color: Colors.white,
+                  ),
+                  label: Text(
+                    findingsCount > 0 ? '$findingsCount Finding${findingsCount != 1 ? 's' : ''}' : 'AI',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  backgroundColor: findingsCount > 0 ? Colors.red : Colors.blue,
                 );
               },
             )
