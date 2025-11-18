@@ -128,21 +128,20 @@ class _ViewerScreenState extends State<ViewerScreen> {
               if (!isMobile)
                 _buildCaseStudiesSidebar(context, provider),
               
-              // CENTER - DICOM Viewer
+              // CENTER - DICOM Viewer (takes all remaining space)
               Expanded(
-                flex: 3,
                 child: Column(
                   children: [
-                    // Image Controls
+                    // Image Controls - Compact toolbar
                     Container(
                       color: Colors.grey.shade100,
                       padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 12,
+                        horizontal: 12,
+                        vertical: 8,
                       ),
                       child: Row(
                         children: [
-                          const Text('Brightness:', style: TextStyle(fontSize: 12)),
+                          const Icon(Icons.brightness_6, size: 16, color: Colors.grey),
                           Expanded(
                             child: Slider(
                               value: _brightness,
@@ -155,8 +154,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
                               },
                             ),
                           ),
-                          const SizedBox(width: 8),
-                          const Text('Contrast:', style: TextStyle(fontSize: 12)),
+                          const SizedBox(width: 4),
+                          const Icon(Icons.contrast, size: 16, color: Colors.grey),
                           Expanded(
                             child: Slider(
                               value: _contrast,
@@ -170,7 +169,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                             ),
                           ),
                           IconButton(
-                            icon: const Icon(Icons.refresh, size: 20),
+                            icon: const Icon(Icons.refresh, size: 18),
                             onPressed: () {
                               setState(() {
                                 _brightness = 1.0;
@@ -178,6 +177,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
                               });
                             },
                             tooltip: 'Reset',
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
                           ),
                         ],
                       ),
