@@ -112,6 +112,90 @@ class DicomProvider with ChangeNotifier {
     }
   }
 
+  /// Load existing cases from GCP Storage on app startup
+  Future<void> loadExistingCases() async {
+    if (_storageService == null) {
+      if (kDebugMode) {
+        debugPrint('⚠️ Storage service not initialized');
+      }
+      return;
+    }
+
+    try {
+      _isLoading = true;
+      notifyListeners();
+
+      if (kDebugMode) {
+        debugPrint('📥 Loading existing cases from GCP Storage...');
+      }
+
+      final files = await _storageService!.listDicomFiles();
+
+      if (kDebugMode) {
+        debugPrint('📦 Found ${files.length} cases to load');
+      }
+
+      for (final file in files) {
+        // Extract metadata from filename or use provided metadata
+        final fileName = file['name'] as String;
+        final url = file['url'] as String;
+        final created = file['created'] as String;
+        final patientName = file['patient_name'] as String? ?? _extractPatientFromPath(fileName);
+        final modality = file['modality'] as String? ?? _extractModalityFromPath(fileName);
+
+        // Create placeholder image with metadata only (lazy load full data later)
+        final placeholderImage = DicomImage(
+          id: fileName,
+          fileName: fileName,
+          imageBytes: Uint8List(0), // Empty - will be loaded on demand
+          uploadedAt: DateTime.parse(created),
+          metadata: DicomMetadata(
+            patientName: patientName,
+            modality: modality,
+            studyDate: created.split('T')[0].replaceAll('-', ''),
+          ),
+          gcpUrl: url,
+        );
+
+        _uploadedImages.add(placeholderImage);
+      }
+
+      if (kDebugMode) {
+        debugPrint('✅ Loaded ${_uploadedImages.length} cases as placeholders');
+      }
+
+      _isLoading = false;
+      notifyListeners();
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('❌ Failed to load existing cases: $e');
+      }
+      _error = 'Failed to load existing cases: $e';
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Extract patient name from organized path
+  String _extractPatientFromPath(String path) {
+    // Path format: patients/{patient_name}/{modality}/{filename}
+    final parts = path.split('/');
+    if (parts.length >= 2 && parts[0] == 'patients') {
+      return parts[1].replaceAll('_', ' ');
+    }
+    return 'Unknown Patient';
+  }
+
+  /// Extract modality from organized path
+  String _extractModalityFromPath(String path) {
+    // Path format: patients/{patient_name}/{modality}/{filename}
+    final parts = path.split('/');
+    if (parts.length >= 3 && parts[0] == 'patients') {
+      return parts[2].toUpperCase();
+    }
+    return 'CR'; // Default to CR (Computed Radiography)
+  }
+
   /// Load full DICOM data for a case when radiologist selects it (lazy loading)
   Future<void> loadCaseData(DicomImage placeholderImage) async {
     if (placeholderImage.gcpUrl == null || placeholderImage.imageBytes.isNotEmpty) {

@@ -105,6 +105,53 @@ class GCPStorageService {
     }
   }
 
+  /// List all DICOM files from GCP bucket
+  Future<List<Map<String, dynamic>>> listDicomFiles() async {
+    try {
+      if (kDebugMode) {
+        debugPrint('📋 Listing DICOM files from bucket: $bucketName');
+      }
+
+      // Call list endpoint via proxy
+      final listUrl = Uri.parse('$_uploadProxyEndpoint/list');
+      
+      final response = await http.get(listUrl).timeout(
+        const Duration(seconds: 30),
+      );
+
+      if (response.statusCode == 200) {
+        final responseData = json.decode(response.body);
+        
+        if (responseData['success'] == true) {
+          final files = responseData['files'] as List<dynamic>;
+          
+          if (kDebugMode) {
+            debugPrint('✅ Found ${files.length} DICOM files in bucket');
+          }
+          
+          return files.map((file) => {
+            'name': file['name'] as String,
+            'url': file['url'] as String,
+            'size': file['size'] as int,
+            'created': file['created'] as String,
+            'patient_name': file['patient_name'] as String?,
+            'modality': file['modality'] as String?,
+          }).toList();
+        }
+      }
+      
+      if (kDebugMode) {
+        debugPrint('❌ Failed to list files: ${response.statusCode}');
+      }
+      return [];
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('❌ Error listing files: $e');
+      }
+      return [];
+    }
+  }
+
   /// Get public URL for uploaded file
   String getFileUrl(String fileName) {
     return 'https://storage.googleapis.com/$bucketName/$fileName';

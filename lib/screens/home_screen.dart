@@ -1,12 +1,28 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../providers/dicom_provider.dart';
 import '../models/dicom_image.dart';
+import '../services/thumbnail_service.dart';
 import 'viewer_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Load existing cases from GCP on startup
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<DicomProvider>().loadExistingCases();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -263,7 +279,7 @@ class HomeScreen extends StatelessWidget {
   }
 }
 
-class _ImageCard extends StatelessWidget {
+class _ImageCard extends StatefulWidget {
   final DicomImage image;
   final VoidCallback onTap;
   final VoidCallback onDelete;
@@ -275,31 +291,94 @@ class _ImageCard extends StatelessWidget {
   });
 
   @override
+  State<_ImageCard> createState() => _ImageCardState();
+}
+
+class _ImageCardState extends State<_ImageCard> {
+  Uint8List? _thumbnailBytes;
+  final ThumbnailService _thumbnailService = ThumbnailService();
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadThumbnail();
+  }
+
+  Future<void> _loadThumbnail() async {
+    try {
+      // If imageBytes exist (uploaded image), use them
+      if (widget.image.imageBytes.isNotEmpty) {
+        setState(() {
+          _thumbnailBytes = widget.image.imageBytes;
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // Otherwise, load thumbnail from GCP URL
+      if (widget.image.gcpUrl != null) {
+        final thumbnail = await _thumbnailService.generateThumbnail(
+          gcpUrl: widget.image.gcpUrl!,
+          size: 300,
+        );
+        if (thumbnail != null && mounted) {
+          setState(() {
+            _thumbnailBytes = thumbnail;
+            _isLoading = false;
+          });
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: onTap,
+        onTap: widget.onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Image Preview
+            // Image Preview with Thumbnail
             Expanded(
               child: Container(
                 color: Colors.black,
-                child: Image.memory(
-                  image.imageBytes,
-                  fit: BoxFit.contain,
-                  errorBuilder: (context, error, stackTrace) {
-                    return const Center(
-                      child: Icon(
-                        Icons.broken_image,
-                        size: 48,
-                        color: Colors.grey,
-                      ),
-                    );
-                  },
-                ),
+                child: _isLoading
+                    ? const Center(
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : _thumbnailBytes != null
+                        ? Image.memory(
+                            _thumbnailBytes!,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return const Center(
+                                child: Icon(
+                                  Icons.medical_information,
+                                  size: 48,
+                                  color: Colors.grey,
+                                ),
+                              );
+                            },
+                          )
+                        : const Center(
+                            child: Icon(
+                              Icons.medical_information,
+                              size: 48,
+                              color: Colors.grey,
+                            ),
+                          ),
               ),
             ),
             // Info Section
@@ -308,59 +387,88 @@ class _ImageCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // Patient Name (Primary)
                   Text(
-                    image.fileName,
+                    widget.image.metadata.patientName ?? 'Unknown Patient',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
-                      fontSize: 14,
+                      fontSize: 15,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 4),
-                  if (image.metadata.modality != null)
-                    Text(
-                      'Modality: ${image.metadata.modality}',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey.shade700,
+                  const SizedBox(height: 6),
+                  // Modality Badge
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.shade100,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                        child: Text(
+                          widget.image.metadata.modality ?? 'CR',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.blue.shade900,
+                          ),
+                        ),
                       ),
-                    ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _formatDate(image.uploadedAt),
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: Colors.grey.shade600,
-                    ),
+                      const SizedBox(width: 8),
+                      Text(
+                        widget.image.metadata.studyDate != null 
+                            ? _formatStudyDate(widget.image.metadata.studyDate!)
+                            : '',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: Colors.grey.shade600,
+                        ),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 8),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      if (image.pathologies.isNotEmpty)
+                      if (widget.image.pathologies.isNotEmpty)
                         Container(
                           padding: const EdgeInsets.symmetric(
                             horizontal: 8,
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.orange.shade100,
+                            color: Colors.red.shade100,
                             borderRadius: BorderRadius.circular(12),
                           ),
-                          child: Text(
-                            '${image.pathologies.length} findings',
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: Colors.orange.shade900,
-                              fontWeight: FontWeight.bold,
-                            ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.warning_amber_rounded,
+                                size: 12,
+                                color: Colors.red.shade900,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '${widget.image.pathologies.length} finding${widget.image.pathologies.length != 1 ? 's' : ''}',
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: Colors.red.shade900,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       const Spacer(),
                       IconButton(
                         icon: const Icon(Icons.delete, size: 20),
-                        onPressed: onDelete,
+                        onPressed: widget.onDelete,
                         color: Colors.red.shade400,
                         padding: EdgeInsets.zero,
                         constraints: const BoxConstraints(),
@@ -376,7 +484,18 @@ class _ImageCard extends StatelessWidget {
     );
   }
 
-  String _formatDate(DateTime date) {
-    return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
+  String _formatStudyDate(String studyDate) {
+    try {
+      // DICOM date format: YYYYMMDD
+      if (studyDate.length >= 8) {
+        final year = studyDate.substring(0, 4);
+        final month = studyDate.substring(4, 6);
+        final day = studyDate.substring(6, 8);
+        return '$month/$day/$year';
+      }
+      return studyDate;
+    } catch (e) {
+      return studyDate;
+    }
   }
 }
