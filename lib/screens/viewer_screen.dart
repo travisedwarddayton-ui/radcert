@@ -938,9 +938,36 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       final isSelected = provider.selectedImage?.id == caseImage.id;
 
                       return InkWell(
-                        onTap: () {
+                        onTap: () async {
                           provider.selectImage(caseImage);
-                          _detectPathologies(context, caseImage);
+                          
+                          // Load full DICOM data if not already loaded (lazy loading)
+                          if (caseImage.imageBytes.isEmpty && caseImage.gcpUrl != null) {
+                            // Show loading indicator
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Loading image...'),
+                                  duration: Duration(seconds: 2),
+                                ),
+                              );
+                            }
+                            
+                            // Wait for data to load
+                            await provider.loadCaseData(caseImage);
+                            
+                            // Only analyze after image is loaded and if we have valid data
+                            if (context.mounted && 
+                                provider.selectedImage != null && 
+                                provider.selectedImage!.imageBytes.isNotEmpty) {
+                              _detectPathologies(context, provider.selectedImage!);
+                            }
+                          } else {
+                            // Image already loaded, analyze immediately
+                            if (context.mounted) {
+                              _detectPathologies(context, caseImage);
+                            }
+                          }
                         },
                         child: Container(
                           margin: const EdgeInsets.symmetric(

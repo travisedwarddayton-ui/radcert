@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import '../models/dicom_image.dart';
 import '../services/dicom_processing_service.dart';
 import '../services/gcp_storage_service.dart';
@@ -106,6 +108,59 @@ class DicomProvider with ChangeNotifier {
       }
       _error = 'Upload failed: $e';
       _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Load full DICOM data for a case when radiologist selects it (lazy loading)
+  Future<void> loadCaseData(DicomImage placeholderImage) async {
+    if (placeholderImage.gcpUrl == null || placeholderImage.imageBytes.isNotEmpty) {
+      // Already loaded or no URL available
+      return;
+    }
+
+    try {
+      if (kDebugMode) {
+        debugPrint('📥 Downloading DICOM data for: ${placeholderImage.fileName}');
+      }
+
+      // Download DICOM file from GCP URL
+      final response = await http.get(Uri.parse(placeholderImage.gcpUrl!)).timeout(
+        const Duration(seconds: 30),
+      );
+
+      if (response.statusCode == 200) {
+        final fileBytes = response.bodyBytes;
+
+        // Process DICOM file
+        final dicomImage = await _processingService.processDicomFile(
+          fileBytes: fileBytes,
+          fileName: placeholderImage.fileName,
+        );
+
+        if (dicomImage != null) {
+          // Update the placeholder with full DICOM data
+          final index = _uploadedImages.indexWhere((img) => img.id == placeholderImage.id);
+          if (index != -1) {
+            final updatedImage = dicomImage.copyWith(
+              gcpUrl: placeholderImage.gcpUrl,
+              pathologies: placeholderImage.pathologies,
+            );
+            _uploadedImages[index] = updatedImage;
+            _selectedImage = updatedImage;
+            notifyListeners();
+            
+            if (kDebugMode) {
+              debugPrint('✅ Case data loaded successfully');
+            }
+          }
+        }
+      }
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('❌ Failed to load case data: $e');
+      }
+      _error = 'Failed to load case data: $e';
       notifyListeners();
     }
   }
