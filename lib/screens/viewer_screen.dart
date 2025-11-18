@@ -69,14 +69,23 @@ class _ViewerScreenState extends State<ViewerScreen> {
         backgroundColor: Theme.of(context).colorScheme.primaryContainer,
         leading: isMobile
             ? IconButton(
-                icon: const Icon(Icons.menu),
+                icon: const Icon(Icons.arrow_back),
                 onPressed: () {
-                  _scaffoldKey.currentState?.openDrawer();
+                  Navigator.of(context).pop();
                 },
-                tooltip: 'Patient Cases',
+                tooltip: 'Back to Home',
               )
             : null,
         actions: [
+          // Hamburger menu for mobile to access patient cases drawer
+          if (isMobile)
+            IconButton(
+              icon: const Icon(Icons.menu),
+              onPressed: () {
+                _scaffoldKey.currentState?.openDrawer();
+              },
+              tooltip: 'Patient Cases',
+            ),
           IconButton(
             icon: Icon(_showAnnotations ? Icons.visibility : Icons.visibility_off),
             onPressed: () {
