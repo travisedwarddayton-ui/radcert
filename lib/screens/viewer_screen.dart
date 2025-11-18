@@ -30,13 +30,24 @@ class _ViewerScreenState extends State<ViewerScreen> {
   void initState() {
     super.initState();
     // Check if there's a selected image, if not redirect to home
-    WidgetsBinding.instance.addPostFrameCallback((_) {
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
       final provider = context.read<DicomProvider>();
       if (provider.selectedImage == null) {
         Navigator.of(context).pop();
       } else {
-        // Automatically run detection on load
-        _detectPathologies(context, provider.selectedImage!);
+        // Load DICOM data if not already loaded
+        if (provider.selectedImage!.imageBytes.isEmpty && 
+            provider.selectedImage!.gcpUrl != null) {
+          if (kDebugMode) {
+            debugPrint('📥 Auto-loading DICOM data on viewer init...');
+          }
+          await provider.loadCaseData(provider.selectedImage!);
+        }
+        
+        // Automatically run detection on load (after data is loaded)
+        if (context.mounted && provider.selectedImage!.imageBytes.isNotEmpty) {
+          _detectPathologies(context, provider.selectedImage!);
+        }
       }
     });
   }
