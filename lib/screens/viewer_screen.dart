@@ -45,7 +45,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Widget build(BuildContext context) {
     // Check screen size for responsive layout
     final screenWidth = MediaQuery.of(context).size.width;
-    final isMobile = screenWidth < 768;  // Mobile breakpoint
+    final isMobile = screenWidth < 900;  // Mobile breakpoint - hide sidebar below 900px
+    
+    if (kDebugMode) {
+      debugPrint('📱 Screen width: ${screenWidth}px, isMobile: $isMobile');
+    }
     
     return Scaffold(
       key: _scaffoldKey,
@@ -881,8 +885,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
       debugPrint('📊 Total images: ${provider.uploadedImages.length}, Filtered images: ${patientImages.length}');
     }
     
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isMobile = screenWidth < 900;
+    
     return Container(
-      width: MediaQuery.of(context).size.width < 768 ? null : 280,  // Full width on mobile
+      width: isMobile ? null : 280,  // Full width on mobile, fixed 280px on desktop
       decoration: BoxDecoration(
         color: Colors.grey.shade50,
         border: Border(
