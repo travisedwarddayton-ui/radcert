@@ -220,8 +220,20 @@ class DicomProvider with ChangeNotifier {
         debugPrint('📥 Downloading DICOM data for: ${placeholderImage.fileName}');
       }
 
-      // Download DICOM file from GCP URL
-      final response = await http.get(Uri.parse(placeholderImage.gcpUrl!)).timeout(
+      // Extract file path from GCP URL for authenticated proxy download
+      // URL format: https://storage.googleapis.com/dicom-eu/PATIENT_NAME/MODALITY/filename.dcm
+      final gcpUrl = placeholderImage.gcpUrl!;
+      final filePath = gcpUrl.replaceFirst('https://storage.googleapis.com/dicom-eu/', '');
+      
+      // Use authenticated download proxy instead of direct GCP access
+      final proxyUrl = 'https://8080-igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai/download?file=$filePath';
+      
+      if (kDebugMode) {
+        debugPrint('📡 Downloading via proxy: $proxyUrl');
+      }
+
+      // Download DICOM file through authenticated proxy
+      final response = await http.get(Uri.parse(proxyUrl)).timeout(
         const Duration(seconds: 30),
       );
 
