@@ -23,6 +23,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Uint8List? _annotatedImageBytes;
   bool _isDetecting = false;
   List<Map<String, dynamic>> _camHeatmaps = [];  // Store individual CAM heatmaps
+  
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();  // For drawer control
 
   @override
   void initState() {
@@ -41,10 +43,24 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Check screen size for responsive layout
+    final screenWidth = MediaQuery.of(context).size.width;
+    final isMobile = screenWidth < 768;  // Mobile breakpoint
+    
     return Scaffold(
+      key: _scaffoldKey,
       appBar: AppBar(
         title: const Text('RadCert Radiology Workstation'),
         backgroundColor: Theme.of(context).colorScheme.primaryContainer,
+        leading: isMobile
+            ? IconButton(
+                icon: const Icon(Icons.menu),
+                onPressed: () {
+                  _scaffoldKey.currentState?.openDrawer();
+                },
+                tooltip: 'Patient Cases',
+              )
+            : null,
         actions: [
           IconButton(
             icon: Icon(_showAnnotations ? Icons.visibility : Icons.visibility_off),
@@ -84,8 +100,9 @@ class _ViewerScreenState extends State<ViewerScreen> {
           // 3-Column Radiology Workstation Layout
           return Row(
             children: [
-              // LEFT SIDEBAR - Case Studies List
-              _buildCaseStudiesSidebar(context, provider),
+              // LEFT SIDEBAR - Case Studies List (Desktop only)
+              if (!isMobile)
+                _buildCaseStudiesSidebar(context, provider),
               
               // CENTER - DICOM Viewer
               Expanded(
@@ -222,6 +239,16 @@ class _ViewerScreenState extends State<ViewerScreen> {
           );
         },
       ),
+      // MOBILE DRAWER - Case Studies List
+      drawer: isMobile
+          ? Consumer<DicomProvider>(
+              builder: (context, provider, child) {
+                return Drawer(
+                  child: _buildCaseStudiesSidebar(context, provider),
+                );
+              },
+            )
+          : null,
     );
   }
 
@@ -840,10 +867,22 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   /// LEFT SIDEBAR - Case Studies List
   Widget _buildCaseStudiesSidebar(BuildContext context, DicomProvider provider) {
-    final uploadedImages = provider.uploadedImages;
+    final selectedImage = provider.selectedImage;
+    
+    // Filter images by current patient only
+    final patientImages = selectedImage != null
+        ? provider.uploadedImages.where((img) => 
+            img.metadata.patientName == selectedImage.metadata.patientName
+          ).toList()
+        : provider.uploadedImages;
+    
+    if (kDebugMode) {
+      debugPrint('🔍 Filtering images for patient: ${selectedImage?.metadata.patientName}');
+      debugPrint('📊 Total images: ${provider.uploadedImages.length}, Filtered images: ${patientImages.length}');
+    }
     
     return Container(
-      width: 280,
+      width: MediaQuery.of(context).size.width < 768 ? null : 280,  // Full width on mobile
       decoration: BoxDecoration(
         color: Colors.grey.shade50,
         border: Border(
@@ -882,21 +921,35 @@ class _ViewerScreenState extends State<ViewerScreen> {
           ),
 
           // Case Count
-          if (uploadedImages.isNotEmpty)
+          if (patientImages.isNotEmpty)
             Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(
-                '${uploadedImages.length} case${uploadedImages.length != 1 ? 's' : ''} loaded',
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.grey.shade700,
-                ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${patientImages.length} image${patientImages.length != 1 ? 's' : ''} for this patient',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.grey.shade700,
+                    ),
+                  ),
+                  if (selectedImage != null)
+                    Text(
+                      selectedImage.metadata.patientName ?? 'Unknown Patient',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: Colors.grey.shade600,
+                      ),
+                    ),
+                ],
               ),
             ),
 
           // Case List
           Expanded(
-            child: uploadedImages.isEmpty
+            child: patientImages.isEmpty
                 ? Center(
                     child: Padding(
                       padding: const EdgeInsets.all(24),
@@ -931,10 +984,10 @@ class _ViewerScreenState extends State<ViewerScreen> {
                     ),
                   )
                 : ListView.builder(
-                    itemCount: uploadedImages.length,
+                    itemCount: patientImages.length,
                     padding: const EdgeInsets.symmetric(vertical: 8),
                     itemBuilder: (context, index) {
-                      final caseImage = uploadedImages[index];
+                      final caseImage = patientImages[index];
                       final isSelected = provider.selectedImage?.id == caseImage.id;
 
                       return InkWell(
