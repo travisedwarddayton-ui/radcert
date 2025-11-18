@@ -195,33 +195,39 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                 )
                               : Stack(
                                   children: [
-                                    // Main image with brightness/contrast
-                                    ColorFiltered(
-                                      colorFilter: ColorFilter.matrix(
-                                        _getColorMatrix(),
-                                      ),
-                                      child: Image.memory(
-                                        _annotatedImageBytes ?? image.imageBytes,
-                                        fit: BoxFit.contain,
-                                        errorBuilder: (context, error, stackTrace) {
-                                          return const Center(
-                                            child: Column(
-                                              mainAxisAlignment: MainAxisAlignment.center,
-                                              children: [
-                                                Icon(
-                                                  Icons.broken_image,
-                                                  size: 64,
-                                                  color: Colors.grey,
-                                                ),
-                                                SizedBox(height: 16),
-                                                Text(
-                                                  'Unable to display image',
-                                                  style: TextStyle(color: Colors.grey),
-                                                ),
-                                              ],
-                                            ),
-                                          );
-                                        },
+                                    // Main image with brightness/contrast and pinch-to-zoom
+                                    InteractiveViewer(
+                                      minScale: 0.5,
+                                      maxScale: 4.0,
+                                      panEnabled: true,
+                                      scaleEnabled: true,
+                                      child: ColorFiltered(
+                                        colorFilter: ColorFilter.matrix(
+                                          _getColorMatrix(),
+                                        ),
+                                        child: Image.memory(
+                                          _annotatedImageBytes ?? image.imageBytes,
+                                          fit: BoxFit.contain,
+                                          errorBuilder: (context, error, stackTrace) {
+                                            return const Center(
+                                              child: Column(
+                                                mainAxisAlignment: MainAxisAlignment.center,
+                                                children: [
+                                                  Icon(
+                                                    Icons.broken_image,
+                                                    size: 64,
+                                                    color: Colors.grey,
+                                                  ),
+                                                  SizedBox(height: 16),
+                                                  Text(
+                                                    'Unable to display image',
+                                                    style: TextStyle(color: Colors.grey),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                          },
+                                        ),
                                       ),
                                     ),
                                     // CAM viewer button
