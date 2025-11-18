@@ -147,54 +147,68 @@ class _ViewerScreenState extends State<ViewerScreen> {
                       child: Container(
                         color: Colors.black,
                         child: Center(
-                          child: Stack(
-                            children: [
-                              // Main image with brightness/contrast
-                              ColorFiltered(
-                                colorFilter: ColorFilter.matrix(
-                                  _getColorMatrix(),
-                                ),
-                                child: Image.memory(
-                                  _annotatedImageBytes ?? image.imageBytes,
-                                  fit: BoxFit.contain,
-                                  errorBuilder: (context, error, stackTrace) {
-                                    return const Center(
-                                      child: Column(
-                                        mainAxisAlignment: MainAxisAlignment.center,
-                                        children: [
-                                          Icon(
-                                            Icons.broken_image,
-                                            size: 64,
-                                            color: Colors.grey,
-                                          ),
-                                          SizedBox(height: 16),
-                                          Text(
-                                            'Unable to display image',
-                                            style: TextStyle(color: Colors.grey),
-                                          ),
-                                        ],
-                                      ),
-                                    );
-                                  },
-                                ),
-                              ),
-                              // CAM viewer button
-                              if (_camHeatmaps.isNotEmpty && !_isDetecting)
-                                Positioned(
-                                  top: 16,
-                                  right: 16,
-                                  child: ElevatedButton.icon(
-                                    onPressed: () => _showCAMViewer(context),
-                                    icon: const Icon(Icons.grid_view, size: 16),
-                                    label: Text('View ${_camHeatmaps.length} Heatmaps'),
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: Colors.orange,
-                                      foregroundColor: Colors.white,
+                          child: image.imageBytes.isEmpty
+                              ? const Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    CircularProgressIndicator(
+                                      color: Colors.white,
                                     ),
-                                  ),
+                                    SizedBox(height: 16),
+                                    Text(
+                                      'Loading image data...',
+                                      style: TextStyle(color: Colors.white70),
+                                    ),
+                                  ],
+                                )
+                              : Stack(
+                                  children: [
+                                    // Main image with brightness/contrast
+                                    ColorFiltered(
+                                      colorFilter: ColorFilter.matrix(
+                                        _getColorMatrix(),
+                                      ),
+                                      child: Image.memory(
+                                        _annotatedImageBytes ?? image.imageBytes,
+                                        fit: BoxFit.contain,
+                                        errorBuilder: (context, error, stackTrace) {
+                                          return const Center(
+                                            child: Column(
+                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              children: [
+                                                Icon(
+                                                  Icons.broken_image,
+                                                  size: 64,
+                                                  color: Colors.grey,
+                                                ),
+                                                SizedBox(height: 16),
+                                                Text(
+                                                  'Unable to display image',
+                                                  style: TextStyle(color: Colors.grey),
+                                                ),
+                                              ],
+                                            ),
+                                          );
+                                        },
+                                      ),
+                                    ),
+                                    // CAM viewer button
+                                    if (_camHeatmaps.isNotEmpty && !_isDetecting)
+                                      Positioned(
+                                        top: 16,
+                                        right: 16,
+                                        child: ElevatedButton.icon(
+                                          onPressed: () => _showCAMViewer(context),
+                                          icon: const Icon(Icons.grid_view, size: 16),
+                                          label: Text('View ${_camHeatmaps.length} Heatmaps'),
+                                          style: ElevatedButton.styleFrom(
+                                            backgroundColor: Colors.orange,
+                                            foregroundColor: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
                                 ),
-                            ],
-                          ),
                         ),
                       ),
                     ),
@@ -228,29 +242,27 @@ class _ViewerScreenState extends State<ViewerScreen> {
   Future<void> _detectPathologies(BuildContext context, DicomImage image) async {
     if (_isDetecting) return; // Prevent multiple concurrent detections
     
-    // Check if this is a chest X-ray (CR or DX modality)
+    // Intelligent AI Service Routing based on modality
     final modality = image.metadata.modality?.toUpperCase();
-    final isChestXray = modality == 'CR' || modality == 'DX' || modality == 'CXR';
     final bodyPart = image.metadata.bodyPart?.toUpperCase();
-    final isChest = bodyPart != null && (bodyPart.contains('CHEST') || bodyPart.contains('THORAX'));
     
-    if (!isChestXray && !isChest) {
-      // Show message that AI detection is only for chest X-rays
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('AI detection is only available for Chest X-rays (CR/DX modality). Current modality: ${modality ?? "Unknown"}'),
-            backgroundColor: Colors.orange,
-            duration: const Duration(seconds: 5),
-            action: SnackBarAction(
-              label: 'OK',
-              textColor: Colors.white,
-              onPressed: () {},
-            ),
-          ),
-        );
-      }
-      return;
+    // Check if this is a chest X-ray
+    final isChestXray = modality == 'CR' || modality == 'DX' || modality == 'CXR';
+    final isChestBodyPart = bodyPart != null && (bodyPart.contains('CHEST') || bodyPart.contains('THORAX'));
+    final isChest = isChestXray || isChestBodyPart;
+    
+    // Select appropriate AI service endpoint
+    String aiEndpoint;
+    String aiServiceName;
+    
+    if (isChest) {
+      // CHEST X-RAYS → Medical-Grade TorchXRayVision AI (port 8083)
+      aiEndpoint = 'https://8083-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai';
+      aiServiceName = 'TorchXRayVision (Medical-Grade Chest AI)';
+    } else {
+      // NON-CHEST IMAGES → Multi-Purpose AI Ensemble (port 8084)
+      aiEndpoint = 'https://8084-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai';
+      aiServiceName = 'Multi-Purpose AI Ensemble';
     }
     
     setState(() {
@@ -258,10 +270,20 @@ class _ViewerScreenState extends State<ViewerScreen> {
     });
 
     try {
-      // Call MEDICAL-GRADE detection service (TorchXRayVision)
-      // Trained on 224,000+ chest X-rays for 80-85% accuracy
+      // Show which AI service is being used
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Analyzing with $aiServiceName...\nModality: ${modality ?? "Unknown"}, Body Part: ${bodyPart ?? "Unknown"}'),
+            backgroundColor: Colors.blue,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+      
+      // Call appropriate AI detection service
       final response = await http.post(
-        Uri.parse('https://8083-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai'),
+        Uri.parse(aiEndpoint),
         headers: {'Content-Type': 'application/octet-stream'},
         body: image.imageBytes,
       ).timeout(const Duration(seconds: 60));
