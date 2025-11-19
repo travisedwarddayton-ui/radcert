@@ -4,7 +4,7 @@
   "description": "RadCert DICOM Radiology Workstation - Flutter Web Application",
   "main": "server.js",
   "scripts": {
-    "build": "echo 'Flutter app should be pre-built. Using existing build/web directory.'",
+    "build": "echo 'Note: Flutter build happens in Dockerfile multi-stage build. This Node.js app serves the static files.'",
     "start": "node server.js",
     "postinstall": "echo 'Dependencies installed. Ready to serve Flutter web app.'"
   },
