@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RadCert Status</title>
+    <style>
+        body { font-family: Arial; padding: 20px; background: #0A0E27; color: white; }
+        .status { padding: 15px; margin: 10px 0; border-radius: 8px; }
+        .ok { background: #28a745; }
+        .error { background: #dc3545; }
+        .info { background: #17a2b8; }
+        h1 { color: #00BCD4; }
+        code { background: #1a1f3a; padding: 2px 6px; border-radius: 3px; }
+        .timestamp { color: #888; font-size: 12px; }
+    </style>
+</head>
+<body>
+    <h1>🔧 RadCert System Status</h1>
+    <p class="timestamp">Build Time: November 18, 2025 15:35 UTC</p>
+    
+    <div class="status ok">
+        ✅ <strong>Build Version:</strong> Latest (41f6fc8)
+    </div>
+    
+    <div class="status ok">
+        ✅ <strong>Mobile Responsive:</strong> Enabled (< 900px breakpoint)
+    </div>
+    
+    <div class="status ok">
+        ✅ <strong>GCP Bucket:</strong> dicom-eu (europe-southwest1)
+    </div>
+    
+    <div class="status ok">
+        ✅ <strong>Sandbox ID:</strong> 0e616f0a (current)
+    </div>
+    
+    <div class="status info">
+        ℹ️ <strong>Your Screen Width:</strong> <span id="width"></span>px
+    </div>
+    
+    <div class="status info">
+        ℹ️ <strong>Mobile Mode:</strong> <span id="mobile"></span>
+    </div>
+    
+    <h2>🔄 If You Still See Old Version:</h2>
+    <ol>
+        <li>Close ALL browser tabs with RadCert</li>
+        <li>Press <code>Ctrl+Shift+Delete</code> (Windows) or <code>Cmd+Shift+Delete</code> (Mac)</li>
+        <li>Select "Cached images and files"</li>
+        <li>Select "All time"</li>
+        <li>Click "Clear data"</li>
+        <li>Open in NEW Incognito/Private window</li>
+    </ol>
+    
+    <p><a href="/" style="color: #00BCD4;">← Back to RadCert App</a></p>
+    
+    <script>
+        const width = window.innerWidth;
+        const isMobile = width < 900;
+        document.getElementById('width').textContent = width;
+        document.getElementById('mobile').textContent = isMobile ? 'YES (should hide sidebars)' : 'NO (desktop layout)';
+        document.getElementById('mobile').parentElement.className = isMobile ? 'status ok' : 'status info';
+    </script>
+</body>
+</html>
