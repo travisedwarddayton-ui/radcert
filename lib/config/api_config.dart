@@ -15,54 +15,37 @@ class ApiConfig {
     return false;
   }
 
-  // Base URL for production backend services
-  // TODO: Replace with your actual production backend URL when deployed
-  static const String _productionBaseUrl = 'https://your-production-backend.com';
-  
-  // Base URL for development backend services (sandbox)
-  static const String _developmentBaseUrl = 
+  // Base URL for backend services (sandbox)
+  // TEMPORARY: Using sandbox backends for production until Cloud Run deployment
+  static const String _sandboxBaseUrl = 
       'https://igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai';
 
-  static String get baseUrl => isProduction ? _productionBaseUrl : _developmentBaseUrl;
+  static String get baseUrl => _sandboxBaseUrl;
 
-  // Service endpoints
-  static String get uploadProxyEndpoint => isProduction
-      ? '$_productionBaseUrl/upload'
-      : 'https://8080-$_developmentBaseUrl';
+  // Service endpoints - All pointing to sandbox for now
+  static String get uploadProxyEndpoint => 'https://8080-$_sandboxBaseUrl';
 
-  static String get downloadProxyEndpoint => isProduction
-      ? '$_productionBaseUrl/download'
-      : 'https://8080-$_developmentBaseUrl/download';
+  static String get downloadProxyEndpoint => 'https://8080-$_sandboxBaseUrl/download';
 
-  static String get dicomConverterEndpoint => isProduction
-      ? '$_productionBaseUrl/convert'
-      : 'https://8081-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai';
+  static String get dicomConverterEndpoint => 
+      'https://8081-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai';
 
-  static String get chestXrayAiEndpoint => isProduction
-      ? '$_productionBaseUrl/ai/chest-xray'
-      : 'https://8083-$_developmentBaseUrl';
+  static String get chestXrayAiEndpoint => 'https://8083-$_sandboxBaseUrl';
 
-  static String get multiPurposeAiEndpoint => isProduction
-      ? '$_productionBaseUrl/ai/multi-purpose'
-      : 'https://8084-$_developmentBaseUrl';
+  static String get multiPurposeAiEndpoint => 'https://8084-$_sandboxBaseUrl';
 
-  static String get thumbnailEndpoint => isProduction
-      ? '$_productionBaseUrl/thumbnail'
-      : 'https://8085-$_developmentBaseUrl';
+  static String get thumbnailEndpoint => 'https://8085-$_sandboxBaseUrl';
 
-  static String get anonymizationEndpoint => isProduction
-      ? '$_productionBaseUrl/anonymize'
-      : 'https://8086-$_developmentBaseUrl';
+  static String get anonymizationEndpoint => 'https://8086-$_sandboxBaseUrl';
 
-  static String get measurementEndpoint => isProduction
-      ? '$_productionBaseUrl/measurement'
-      : 'https://8087-$_developmentBaseUrl';
+  static String get measurementEndpoint => 'https://8087-$_sandboxBaseUrl';
 
   // Debug info
   static void printConfig() {
     if (kDebugMode) {
       print('🔧 API Configuration:');
       print('   Environment: ${isProduction ? "PRODUCTION" : "DEVELOPMENT"}');
+      print('   Backend: SANDBOX (temporary)');
       print('   Base URL: $baseUrl');
       print('   Upload Proxy: $uploadProxyEndpoint');
       print('   Measurement Service: $measurementEndpoint');
