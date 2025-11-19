@@ -18,9 +18,7 @@ class ViewerScreen extends StatefulWidget {
 class _ViewerScreenState extends State<ViewerScreen> {
   double _brightness = 1.0;
   double _contrast = 1.0;
-  bool _showAnnotations = true;
 
-  Uint8List? _annotatedImageBytes;
   bool _isDetecting = false;
   List<Map<String, dynamic>> _camHeatmaps = [];  // Store individual CAM heatmaps
   
@@ -86,15 +84,6 @@ class _ViewerScreenState extends State<ViewerScreen> {
               },
               tooltip: 'Patient Cases',
             ),
-          IconButton(
-            icon: Icon(_showAnnotations ? Icons.visibility : Icons.visibility_off),
-            onPressed: () {
-              setState(() {
-                _showAnnotations = !_showAnnotations;
-              });
-            },
-            tooltip: 'Toggle Annotations',
-          ),
           IconButton(
             icon: const Icon(Icons.info_outline),
             onPressed: () => _showMetadataDialog(context),
@@ -216,7 +205,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                           _getColorMatrix(),
                                         ),
                                         child: Image.memory(
-                                          _annotatedImageBytes ?? image.imageBytes,
+                                          image.imageBytes,
                                           fit: BoxFit.contain,
                                           errorBuilder: (context, error, stackTrace) {
                                             return const Center(
@@ -390,13 +379,8 @@ class _ViewerScreenState extends State<ViewerScreen> {
         // New format from ensemble CAM service
         final findings = responseData['findings'] as List;
         
-        // Get annotated image with CAM heatmaps
-        if (responseData.containsKey('annotated_image')) {
-          final annotatedBase64 = responseData['annotated_image'] as String;
-          setState(() {
-            _annotatedImageBytes = base64.decode(annotatedBase64);
-          });
-        }
+        // Note: We don't use the annotated_image from backend
+        // Findings are displayed in the right sidebar only, not overlaid on the image
         
         // Get individual CAM heatmaps for scrollable viewing
         if (responseData.containsKey('cam_heatmaps')) {
