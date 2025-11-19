@@ -15,12 +15,12 @@ class ApiConfig {
     return false;
   }
 
-  // Base URL for backend services (sandbox)
+  // Base URL for backend services (sandbox) - without https:// prefix
   // TEMPORARY: Using sandbox backends for production until Cloud Run deployment
   static const String _sandboxBaseUrl = 
-      'https://igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai';
+      'igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai';
 
-  static String get baseUrl => _sandboxBaseUrl;
+  static String get baseUrl => 'https://$_sandboxBaseUrl';
 
   // Service endpoints - All pointing to sandbox for now
   static String get uploadProxyEndpoint => 'https://8080-$_sandboxBaseUrl';
