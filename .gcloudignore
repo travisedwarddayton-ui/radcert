@@ -1,0 +1,33 @@
+# Force Firebase App Hosting to use Dockerfile instead of buildpacks
+# This prevents Node.js buildpack detection
+
+# Ignore everything EXCEPT Dockerfile and required build files
+*
+!Dockerfile
+!lib/
+!web/
+!assets/
+!pubspec.yaml
+!pubspec.lock
+!analysis_options.yaml
+!apphosting.yaml
+!.firebaserc
+!server.js
+!package.json.disabled
+
+# Ignore build outputs and caches
+build/
+.dart_tool/
+.packages
+.flutter-plugins
+.flutter-plugins-dependencies
+.metadata
+
+# Ignore git files
+.git/
+.gitignore
+
+# Ignore documentation and helper files
+*.md
+deploy.sh
+quick_deploy.py
