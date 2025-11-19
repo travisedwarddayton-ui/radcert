@@ -1,0 +1,46 @@
+# Google Cloud Build configuration for Flutter Web on Firebase
+steps:
+  # Step 1: Install Flutter SDK
+  - name: 'ghcr.io/cirruslabs/flutter:3.35.4'
+    id: 'flutter-build'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        echo "🔧 Flutter version:"
+        flutter --version
+        echo "📦 Getting dependencies..."
+        flutter pub get
+        echo "🏗️ Building Flutter web..."
+        flutter build web --release \
+          --dart-define=flutter.inspector.structuredErrors=false \
+          --dart-define=debugShowCheckedModeBanner=false
+        echo "✅ Flutter build complete!"
+        ls -la build/web/
+
+  # Step 2: Deploy to Firebase Hosting
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk'
+    id: 'firebase-deploy'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        echo "📤 Installing Firebase CLI..."
+        npm install -g firebase-tools
+        echo "🚀 Deploying to Firebase Hosting..."
+        firebase deploy --only hosting --project radiology-22255 --non-interactive
+
+# Build artifacts
+artifacts:
+  objects:
+    location: 'gs://radiology-22255.appspot.com/builds/$BUILD_ID'
+    paths:
+      - 'build/web/**'
+
+# Build options
+options:
+  logging: CLOUD_LOGGING_ONLY
+  machineType: 'E2_HIGHCPU_8'
+
+# Timeout
+timeout: '1200s'
