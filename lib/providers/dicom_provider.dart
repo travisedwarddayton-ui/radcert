@@ -7,6 +7,7 @@ import '../models/dicom_image.dart';
 import '../models/measurement.dart';
 import '../services/dicom_processing_service.dart';
 import '../services/gcp_storage_service.dart';
+import '../config/api_config.dart';
 
 class DicomProvider with ChangeNotifier {
   final List<DicomImage> _uploadedImages = [];
@@ -226,8 +227,8 @@ class DicomProvider with ChangeNotifier {
       final gcpUrl = placeholderImage.gcpUrl!;
       final filePath = gcpUrl.replaceFirst('https://storage.googleapis.com/dicom-eu/', '');
       
-      // Use authenticated download proxy instead of direct GCP access
-      final proxyUrl = 'https://8080-igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai/download?file=$filePath';
+      // Use authenticated download proxy instead of direct GCP access (environment-aware)
+      final proxyUrl = '${ApiConfig.downloadProxyEndpoint}?file=$filePath';
       
       if (kDebugMode) {
         debugPrint('📡 Downloading via proxy: $proxyUrl');

@@ -2,11 +2,11 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
+import '../config/api_config.dart';
 
 class AnonymizationService {
-  // Anonymization service endpoint
-  static const String _anonymizationEndpoint = 
-      'https://8086-igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai';
+  // Anonymization service endpoint (environment-aware)
+  String get _anonymizationEndpoint => ApiConfig.anonymizationEndpoint;
   
   /// Anonymize DICOM file: detect and redact patient name on image, strip metadata
   Future<Map<String, dynamic>?> anonymizeDicom({
@@ -91,7 +91,7 @@ class AnonymizationService {
       }
       
       // Use download proxy for authenticated access
-      final downloadProxyUrl = 'https://8080-igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai';
+      final downloadProxyUrl = ApiConfig.downloadProxyEndpoint;
       final filePath = anonymizedUrl.replaceFirst('https://storage.googleapis.com/dicom-eu/', '');
       
       final response = await http.get(

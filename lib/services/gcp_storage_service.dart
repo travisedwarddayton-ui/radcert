@@ -1,10 +1,11 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:flutter/foundation.dart';
+import '../config/api_config.dart';
 
 class GCPStorageService {
-  // Use proxy server for authenticated uploads
-  static const String _uploadProxyEndpoint = 'https://8080-igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai';
+  // Use proxy server for authenticated uploads (environment-aware)
+  String get _uploadProxyEndpoint => ApiConfig.uploadProxyEndpoint;
   
   final String projectId;
   final String bucketName;

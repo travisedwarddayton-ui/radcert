@@ -2,10 +2,11 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/dicom_image.dart';
+import '../config/api_config.dart';
 import 'package:image/image.dart' as img;
 
 class DicomProcessingService {
-  static const String _dicomConverterEndpoint = 'https://8081-igw9baqavkkwm9ak1zoyy-5c13a017.sandbox.novita.ai';
+  String get _dicomConverterEndpoint => ApiConfig.dicomConverterEndpoint;
 
   /// Parse DICOM file and extract metadata
   Future<DicomImage?> processDicomFile({

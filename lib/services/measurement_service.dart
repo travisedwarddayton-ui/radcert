@@ -2,12 +2,12 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../models/measurement.dart';
+import '../config/api_config.dart';
 
 /// Service for calculating professional-grade clinical measurements
 class MeasurementService {
-  // Measurement service endpoint
-  static const String _measurementEndpoint = 
-      'https://8087-igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai';
+  // Measurement service endpoint (environment-aware)
+  String get _measurementEndpoint => ApiConfig.measurementEndpoint;
   
   /// Calculate measurement using DICOM-calibrated pixel spacing
   Future<Measurement?> calculateMeasurement({

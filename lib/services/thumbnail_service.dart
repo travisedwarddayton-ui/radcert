@@ -1,9 +1,10 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
+import '../config/api_config.dart';
 
 class ThumbnailService {
-  static const String _thumbnailEndpoint = 'https://8085-igw9baqavkkwm9ak1zoyy-0e616f0a.sandbox.novita.ai';
+  String get _thumbnailEndpoint => ApiConfig.thumbnailEndpoint;
   
   Future<Uint8List?> generateThumbnail({
     required String gcpUrl,
