@@ -1,0 +1,42 @@
+# Git files
+.git
+.gitignore
+
+# Build outputs
+build/
+.dart_tool/
+
+# Android specific
+android/.gradle/
+android/build/
+android/app/build/
+android/gradle/
+android/gradlew
+android/gradlew.bat
+android/local.properties
+
+# iOS specific (not used but kept for reference)
+ios/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Documentation
+README.md
+*.md
+
+# Scripts and logs
+scripts/
+*.log
+
+# Test files
+test/
+integration_test/
+
+# Firebase
+.firebaserc
+firebase.json
+apphosting.yaml

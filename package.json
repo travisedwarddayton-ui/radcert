@@ -1,0 +1,14 @@
+{
+  "name": "radcert-flutter-web",
+  "version": "1.0.0",
+  "description": "RadCert DICOM Radiology Workstation - Flutter Web Application",
+  "scripts": {
+    "build": "flutter build web --release --dart-define=flutter.inspector.structuredErrors=false --dart-define=debugShowCheckedModeBanner=false",
+    "serve": "cd build/web && python3 -m http.server 8080"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "devDependencies": {},
+  "dependencies": {}
+}

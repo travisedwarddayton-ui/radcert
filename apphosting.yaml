@@ -1,0 +1,16 @@
+# Firebase App Hosting configuration for Flutter Web
+runConfig:
+  # Since Flutter builds static files, we'll use a simple web server
+  # The build output is in build/web directory
+  concurrency: 100
+  cpu: 1
+  maxInstances: 100
+  minInstances: 0
+  memory: 512MiB
+  
+env:
+  - variable: FLUTTER_ENV
+    value: production
+    availability:
+      - BUILD
+      - RUNTIME
