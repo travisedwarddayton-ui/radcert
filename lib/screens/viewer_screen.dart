@@ -6,7 +6,10 @@ import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 import '../providers/dicom_provider.dart';
 import '../models/dicom_image.dart';
+import '../models/measurement.dart';
 import '../services/anonymization_service.dart';
+import '../services/measurement_service.dart';
+import '../widgets/measurement_overlay.dart';
 import 'dart:math' as math;
 import 'dart:html' as html;
 
@@ -23,6 +26,12 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   bool _isDetecting = false;
   List<Map<String, dynamic>> _camHeatmaps = [];  // Store individual CAM heatmaps
+  
+  // Measurement tool state
+  MeasurementType? _activeMeasurementTool;
+  List<MeasurementPoint> _currentMeasurementPoints = [];
+  bool _isMeasuring = false;
+  final MeasurementService _measurementService = MeasurementService();
   
   final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();  // For drawer control
 
@@ -86,6 +95,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
               },
               tooltip: 'Patient Cases',
             ),
+          IconButton(
+            icon: const Icon(Icons.straighten),
+            onPressed: () => _showMeasurementToolbar(context),
+            tooltip: 'Measurement Tools',
+          ),
           IconButton(
             icon: const Icon(Icons.info_outline),
             onPressed: () => _showMetadataDialog(context),
@@ -205,35 +219,52 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                     InteractiveViewer(
                                       minScale: 0.5,
                                       maxScale: 4.0,
-                                      panEnabled: true,
-                                      scaleEnabled: true,
-                                      child: ColorFiltered(
-                                        colorFilter: ColorFilter.matrix(
-                                          _getColorMatrix(),
-                                        ),
-                                        child: Image.memory(
-                                          image.imageBytes,
-                                          fit: BoxFit.contain,
-                                          errorBuilder: (context, error, stackTrace) {
-                                            return const Center(
-                                              child: Column(
-                                                mainAxisAlignment: MainAxisAlignment.center,
-                                                children: [
-                                                  Icon(
-                                                    Icons.broken_image,
-                                                    size: 64,
-                                                    color: Colors.grey,
+                                      panEnabled: !_isMeasuring,
+                                      scaleEnabled: !_isMeasuring,
+                                      child: Stack(
+                                        alignment: Alignment.center,
+                                        children: [
+                                          ColorFiltered(
+                                            colorFilter: ColorFilter.matrix(
+                                              _getColorMatrix(),
+                                            ),
+                                            child: Image.memory(
+                                              image.imageBytes,
+                                              fit: BoxFit.contain,
+                                              errorBuilder: (context, error, stackTrace) {
+                                                return const Center(
+                                                  child: Column(
+                                                    mainAxisAlignment: MainAxisAlignment.center,
+                                                    children: [
+                                                      Icon(
+                                                        Icons.broken_image,
+                                                        size: 64,
+                                                        color: Colors.grey,
+                                                      ),
+                                                      SizedBox(height: 16),
+                                                      Text(
+                                                        'Unable to display image',
+                                                        style: TextStyle(color: Colors.grey),
+                                                      ),
+                                                    ],
                                                   ),
-                                                  SizedBox(height: 16),
-                                                  Text(
-                                                    'Unable to display image',
-                                                    style: TextStyle(color: Colors.grey),
-                                                  ),
-                                                ],
+                                                );
+                                              },
+                                            ),
+                                          ),
+                                          // Measurement overlay
+                                          if (image.measurements.isNotEmpty || _isMeasuring)
+                                            MeasurementOverlay(
+                                              imageSize: Size(
+                                                image.metadata.imageWidth?.toDouble() ?? 512,
+                                                image.metadata.imageHeight?.toDouble() ?? 512,
                                               ),
-                                            );
-                                          },
-                                        ),
+                                              measurements: image.measurements,
+                                              activeTool: _activeMeasurementTool,
+                                              currentPoints: _currentMeasurementPoints,
+                                              onTap: _handleMeasurementTap,
+                                            ),
+                                        ],
                                       ),
                                     ),
                                     // CAM viewer button
@@ -248,6 +279,67 @@ class _ViewerScreenState extends State<ViewerScreen> {
                                           style: ElevatedButton.styleFrom(
                                             backgroundColor: Colors.orange,
                                             foregroundColor: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    // Measurement toolbar (when measuring)
+                                    if (_isMeasuring)
+                                      Positioned(
+                                        bottom: 16,
+                                        left: 0,
+                                        right: 0,
+                                        child: Center(
+                                          child: Card(
+                                            color: Measurement.getTypeColor(_activeMeasurementTool!),
+                                            child: Padding(
+                                              padding: const EdgeInsets.all(12),
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Text(
+                                                    '${Measurement.getTypeIcon(_activeMeasurementTool!)} ${Measurement.getTypeName(_activeMeasurementTool!)}',
+                                                    style: const TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                  const SizedBox(width: 12),
+                                                  Text(
+                                                    '${_currentMeasurementPoints.length} point${_currentMeasurementPoints.length != 1 ? 's' : ''}',
+                                                    style: const TextStyle(color: Colors.white70),
+                                                  ),
+                                                  const SizedBox(width: 16),
+                                                  if (_canCompleteMeasurement())
+                                                    ElevatedButton.icon(
+                                                      onPressed: _completeMeasurement,
+                                                      icon: const Icon(Icons.check, size: 18),
+                                                      label: const Text('Complete'),
+                                                      style: ElevatedButton.styleFrom(
+                                                        backgroundColor: Colors.green,
+                                                        foregroundColor: Colors.white,
+                                                        padding: const EdgeInsets.symmetric(
+                                                          horizontal: 12,
+                                                          vertical: 8,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  const SizedBox(width: 8),
+                                                  ElevatedButton.icon(
+                                                    onPressed: _cancelMeasurement,
+                                                    icon: const Icon(Icons.close, size: 18),
+                                                    label: const Text('Cancel'),
+                                                    style: ElevatedButton.styleFrom(
+                                                      backgroundColor: Colors.red,
+                                                      foregroundColor: Colors.white,
+                                                      padding: const EdgeInsets.symmetric(
+                                                        horizontal: 12,
+                                                        vertical: 8,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
                                           ),
                                         ),
                                       ),
@@ -431,7 +523,7 @@ class _ViewerScreenState extends State<ViewerScreen> {
           if (findings.isNotEmpty) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('✓ AI detected ${findings.length} findings - Check annotated image'),
+                content: Text('✓ AI detected ${findings.length} findings - Check sidebar for details'),
                 backgroundColor: Colors.green,
                 duration: const Duration(seconds: 4),
               ),
@@ -1845,6 +1937,411 @@ class _ViewerScreenState extends State<ViewerScreen> {
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  /// Show measurement toolbar dialog
+  void _showMeasurementToolbar(BuildContext context) {
+    final provider = context.read<DicomProvider>();
+    final image = provider.selectedImage;
+    
+    if (image == null) return;
+    
+    showModalBottomSheet(
+      context: context,
+      builder: (context) => Container(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Row(
+              children: [
+                Icon(Icons.straighten, size: 24),
+                SizedBox(width: 12),
+                Text(
+                  'Measurement Tools',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            GridView.count(
+              shrinkWrap: true,
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 2.5,
+              children: [
+                _buildMeasurementToolButton(
+                  context,
+                  type: MeasurementType.distance,
+                  icon: Icons.straighten,
+                  label: 'Distance',
+                  description: 'Measure length',
+                ),
+                _buildMeasurementToolButton(
+                  context,
+                  type: MeasurementType.circle,
+                  icon: Icons.circle_outlined,
+                  label: 'Circle',
+                  description: 'Measure nodule',
+                ),
+                _buildMeasurementToolButton(
+                  context,
+                  type: MeasurementType.area,
+                  icon: Icons.crop_square,
+                  label: 'Area',
+                  description: 'Measure region',
+                ),
+                _buildMeasurementToolButton(
+                  context,
+                  type: MeasurementType.angle,
+                  icon: Icons.architecture,
+                  label: 'Angle',
+                  description: 'Measure angle',
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (image.measurements.isNotEmpty) ...[
+              const Divider(),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '${image.measurements.length} measurement${image.measurements.length != 1 ? 's' : ''}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  TextButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      _showMeasurementsList(context);
+                    },
+                    icon: const Icon(Icons.list),
+                    label: const Text('View All'),
+                  ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+  
+  Widget _buildMeasurementToolButton(
+    BuildContext context, {
+    required MeasurementType type,
+    required IconData icon,
+    required String label,
+    required String description,
+  }) {
+    final color = Measurement.getTypeColor(type);
+    
+    return ElevatedButton(
+      onPressed: () {
+        Navigator.pop(context);
+        _startMeasurement(type);
+      },
+      style: ElevatedButton.styleFrom(
+        backgroundColor: color.withValues(alpha: 0.1),
+        foregroundColor: color,
+        padding: const EdgeInsets.all(12),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 28),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+          ),
+          Text(
+            description,
+            style: const TextStyle(fontSize: 10),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Start measurement process
+  void _startMeasurement(MeasurementType type) {
+    setState(() {
+      _activeMeasurementTool = type;
+      _currentMeasurementPoints = [];
+      _isMeasuring = true;
+    });
+    
+    // Show instructions
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(MeasurementService.getInstructions(type, 0)),
+        backgroundColor: Measurement.getTypeColor(type),
+        duration: const Duration(seconds: 3),
+      ),
+    );
+  }
+
+  /// Handle tap on image during measurement
+  void _handleMeasurementTap(Offset position) {
+    if (!_isMeasuring || _activeMeasurementTool == null) return;
+    
+    setState(() {
+      _currentMeasurementPoints.add(MeasurementPoint(x: position.dx, y: position.dy));
+    });
+    
+    // Show updated instructions
+    final instructions = MeasurementService.getInstructions(
+      _activeMeasurementTool!,
+      _currentMeasurementPoints.length,
+    );
+    
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(instructions),
+        backgroundColor: Measurement.getTypeColor(_activeMeasurementTool!),
+        duration: const Duration(seconds: 2),
+        action: _canCompleteMeasurement()
+            ? SnackBarAction(
+                label: 'Complete',
+                textColor: Colors.white,
+                onPressed: _completeMeasurement,
+              )
+            : null,
+      ),
+    );
+    
+    // Auto-complete for measurements with fixed point count
+    if (_shouldAutoComplete()) {
+      Future.delayed(const Duration(milliseconds: 500), _completeMeasurement);
+    }
+  }
+
+  bool _canCompleteMeasurement() {
+    if (_activeMeasurementTool == null) return false;
+    
+    switch (_activeMeasurementTool!) {
+      case MeasurementType.distance:
+      case MeasurementType.circle:
+        return _currentMeasurementPoints.length >= 2;
+      case MeasurementType.area:
+      case MeasurementType.angle:
+        return _currentMeasurementPoints.length >= 3;
+    }
+  }
+
+  bool _shouldAutoComplete() {
+    if (_activeMeasurementTool == null) return false;
+    
+    switch (_activeMeasurementTool!) {
+      case MeasurementType.distance:
+      case MeasurementType.circle:
+        return _currentMeasurementPoints.length >= 2;
+      case MeasurementType.angle:
+        return _currentMeasurementPoints.length >= 3;
+      case MeasurementType.area:
+        return false; // Area can have any number of points >= 3
+    }
+  }
+
+  /// Complete current measurement
+  Future<void> _completeMeasurement() async {
+    if (!_canCompleteMeasurement() || _activeMeasurementTool == null) return;
+    
+    final provider = context.read<DicomProvider>();
+    final image = provider.selectedImage;
+    
+    if (image == null || image.gcpUrl == null) return;
+    
+    // Show calculating indicator
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(
+                strokeWidth: 2,
+                valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+              ),
+            ),
+            SizedBox(width: 16),
+            Text('Calculating measurement...'),
+          ],
+        ),
+        backgroundColor: Measurement.getTypeColor(_activeMeasurementTool!),
+        duration: const Duration(seconds: 30),
+      ),
+    );
+    
+    try {
+      // Call measurement service
+      final measurement = await _measurementService.calculateMeasurement(
+        type: _activeMeasurementTool!,
+        points: _currentMeasurementPoints,
+        dicomUrl: image.gcpUrl!,
+      );
+      
+      if (measurement != null && mounted) {
+        // Add measurement to image
+        provider.addMeasurement(measurement);
+        
+        // Clear measuring state
+        setState(() {
+          _activeMeasurementTool = null;
+          _currentMeasurementPoints = [];
+          _isMeasuring = false;
+        });
+        
+        // Show success
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ Measurement complete: ${measurement.label}'),
+            backgroundColor: Colors.green,
+            action: SnackBarAction(
+              label: 'View',
+              textColor: Colors.white,
+              onPressed: () => _showMeasurementsList(context),
+            ),
+          ),
+        );
+      } else {
+        throw Exception('Measurement calculation failed');
+      }
+      
+    } catch (e) {
+      if (kDebugMode) {
+        debugPrint('❌ Measurement error: $e');
+      }
+      
+      if (mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Measurement failed: $e'),
+            backgroundColor: Colors.red,
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: _completeMeasurement,
+            ),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Cancel current measurement
+  void _cancelMeasurement() {
+    setState(() {
+      _activeMeasurementTool = null;
+      _currentMeasurementPoints = [];
+      _isMeasuring = false;
+    });
+    
+    ScaffoldMessenger.of(context).clearSnackBars();
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Measurement cancelled'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  /// Show list of all measurements
+  void _showMeasurementsList(BuildContext context) {
+    final provider = context.read<DicomProvider>();
+    final image = provider.selectedImage;
+    
+    if (image == null) return;
+    
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.straighten),
+            SizedBox(width: 12),
+            Text('Measurements'),
+          ],
+        ),
+        content: SizedBox(
+          width: 500,
+          child: image.measurements.isEmpty
+              ? const Center(
+                  child: Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text('No measurements yet'),
+                  ),
+                )
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: image.measurements.length,
+                  itemBuilder: (context, index) {
+                    final measurement = image.measurements[index];
+                    return Card(
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: Measurement.getTypeColor(measurement.type),
+                          child: Text(
+                            Measurement.getTypeIcon(measurement.type),
+                            style: const TextStyle(fontSize: 20),
+                          ),
+                        ),
+                        title: Text(
+                          Measurement.getTypeName(measurement.type),
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        subtitle: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              measurement.label,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            if (measurement.pixelSpacing != null)
+                              Text(
+                                'Pixel spacing: ${measurement.pixelSpacing!.toStringAsFixed(3)} mm/px',
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: Colors.grey.shade600,
+                                ),
+                              ),
+                          ],
+                        ),
+                        trailing: IconButton(
+                          icon: const Icon(Icons.delete),
+                          onPressed: () {
+                            provider.removeMeasurement(measurement.id);
+                            Navigator.pop(context);
+                            if (image.measurements.length > 1) {
+                              _showMeasurementsList(context);
+                            }
+                          },
+                          color: Colors.red,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
         ],
       ),
     );

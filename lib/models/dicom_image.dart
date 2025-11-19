@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'measurement.dart';
 
 class DicomImage {
   final String id;
@@ -8,6 +9,7 @@ class DicomImage {
   final DateTime uploadedAt;
   final DicomMetadata metadata;
   final List<PathologyAnnotation> pathologies;
+  final List<Measurement> measurements;
 
   DicomImage({
     required this.id,
@@ -17,6 +19,7 @@ class DicomImage {
     required this.uploadedAt,
     required this.metadata,
     this.pathologies = const [],
+    this.measurements = const [],
   });
 
   DicomImage copyWith({
@@ -27,6 +30,7 @@ class DicomImage {
     DateTime? uploadedAt,
     DicomMetadata? metadata,
     List<PathologyAnnotation>? pathologies,
+    List<Measurement>? measurements,
   }) {
     return DicomImage(
       id: id ?? this.id,
@@ -36,6 +40,7 @@ class DicomImage {
       uploadedAt: uploadedAt ?? this.uploadedAt,
       metadata: metadata ?? this.metadata,
       pathologies: pathologies ?? this.pathologies,
+      measurements: measurements ?? this.measurements,
     );
   }
 }

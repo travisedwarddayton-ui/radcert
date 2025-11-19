@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import '../models/dicom_image.dart';
+import '../models/measurement.dart';
 import '../services/dicom_processing_service.dart';
 import '../services/gcp_storage_service.dart';
 
@@ -302,6 +303,36 @@ class DicomProvider with ChangeNotifier {
             .where((p) => p.id != pathologyId)
             .toList();
         final updatedImage = _selectedImage!.copyWith(pathologies: updatedPathologies);
+        _uploadedImages[index] = updatedImage;
+        _selectedImage = updatedImage;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Add measurement to selected image
+  void addMeasurement(Measurement measurement) {
+    if (_selectedImage != null) {
+      final index = _uploadedImages.indexWhere((img) => img.id == _selectedImage!.id);
+      if (index != -1) {
+        final updatedMeasurements = [..._selectedImage!.measurements, measurement];
+        final updatedImage = _selectedImage!.copyWith(measurements: updatedMeasurements);
+        _uploadedImages[index] = updatedImage;
+        _selectedImage = updatedImage;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Remove measurement
+  void removeMeasurement(String measurementId) {
+    if (_selectedImage != null) {
+      final index = _uploadedImages.indexWhere((img) => img.id == _selectedImage!.id);
+      if (index != -1) {
+        final updatedMeasurements = _selectedImage!.measurements
+            .where((m) => m.id != measurementId)
+            .toList();
+        final updatedImage = _selectedImage!.copyWith(measurements: updatedMeasurements);
         _uploadedImages[index] = updatedImage;
         _selectedImage = updatedImage;
         notifyListeners();
