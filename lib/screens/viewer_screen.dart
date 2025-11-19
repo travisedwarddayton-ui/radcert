@@ -6,7 +6,9 @@ import 'package:provider/provider.dart';
 import 'package:http/http.dart' as http;
 import '../providers/dicom_provider.dart';
 import '../models/dicom_image.dart';
+import '../services/anonymization_service.dart';
 import 'dart:math' as math;
+import 'dart:html' as html;
 
 class ViewerScreen extends StatefulWidget {
   const ViewerScreen({super.key});
@@ -88,6 +90,11 @@ class _ViewerScreenState extends State<ViewerScreen> {
             icon: const Icon(Icons.info_outline),
             onPressed: () => _showMetadataDialog(context),
             tooltip: 'View Metadata',
+          ),
+          IconButton(
+            icon: const Icon(Icons.privacy_tip),
+            onPressed: () => _anonymizeDicom(context),
+            tooltip: 'Anonymize & Download',
           ),
         ],
       ),
@@ -600,6 +607,274 @@ class _ViewerScreenState extends State<ViewerScreen> {
 
   String _formatDateTime(DateTime date) {
     return '${date.day}/${date.month}/${date.year} ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
+  }
+
+  Future<void> _anonymizeDicom(BuildContext context) async {
+    final provider = context.read<DicomProvider>();
+    final image = provider.selectedImage;
+    
+    if (image == null || image.gcpUrl == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('❌ No DICOM file available to anonymize'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // Show confirmation dialog
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.privacy_tip, color: Colors.orange),
+            SizedBox(width: 12),
+            Text('Anonymize DICOM'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'This will create an anonymized version of the DICOM file:',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            const Text('✓ Detect and black out patient name on image'),
+            const Text('✓ Strip sensitive metadata (name, DOB, ID, etc.)'),
+            const Text('✓ Save anonymized version to GCP'),
+            const Text('✓ Download anonymized file'),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.orange.shade200),
+              ),
+              child: const Text(
+                '⚠️ This process may take 10-30 seconds for OCR text detection.',
+                style: TextStyle(fontSize: 12),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.privacy_tip),
+            label: const Text('Anonymize'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !context.mounted) return;
+
+    // Show progress dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const AlertDialog(
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text('Anonymizing DICOM file...'),
+            SizedBox(height: 8),
+            Text(
+              'Detecting and redacting patient information',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      // Call anonymization service
+      final anonymizationService = AnonymizationService();
+      final result = await anonymizationService.anonymizeDicom(
+        dicomUrl: image.gcpUrl!,
+      );
+
+      if (!context.mounted) return;
+      Navigator.pop(context); // Close progress dialog
+
+      if (result == null) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('❌ Anonymization failed'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+
+      // Show success and download option
+      final download = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.check_circle, color: Colors.green),
+              SizedBox(width: 12),
+              Text('Anonymization Complete!'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '✅ Found and redacted ${result['text_regions_found']} text regions',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              if ((result['text_detected'] as List).isNotEmpty)
+                Text(
+                  'Detected text: ${(result['text_detected'] as List).join(", ")}',
+                  style: const TextStyle(fontSize: 12, color: Colors.grey),
+                ),
+              const SizedBox(height: 16),
+              const Text('The anonymized file has been saved to GCP:'),
+              const SizedBox(height: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade100,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(
+                  result['anonymized_path'],
+                  style: const TextStyle(fontSize: 11, fontFamily: 'monospace'),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Image.memory(
+                result['preview_image'],
+                height: 200,
+                fit: BoxFit.contain,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Close'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () => Navigator.pop(context, true),
+              icon: const Icon(Icons.download),
+              label: const Text('Download Anonymized DICOM'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.green,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        ),
+      );
+
+      if (download == true && context.mounted) {
+        // Download the anonymized file
+        await _downloadAnonymizedFile(context, result['anonymized_url']);
+      }
+
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.pop(context); // Close progress dialog if still open
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Error: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _downloadAnonymizedFile(BuildContext context, String anonymizedUrl) async {
+    try {
+      // Show downloading progress
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                ),
+                SizedBox(width: 16),
+                Text('Downloading anonymized DICOM...'),
+              ],
+            ),
+            duration: Duration(seconds: 30),
+          ),
+        );
+      }
+
+      final anonymizationService = AnonymizationService();
+      final fileBytes = await anonymizationService.downloadAnonymizedDicom(anonymizedUrl);
+
+      if (fileBytes == null) {
+        throw Exception('Download failed');
+      }
+
+      // Trigger browser download
+      final blob = html.Blob([fileBytes]);
+      final url = html.Url.createObjectUrlFromBlob(blob);
+      final anchor = html.AnchorElement(href: url)
+        ..setAttribute('download', 'anonymized_dicom.dcm')
+        ..click();
+      html.Url.revokeObjectUrl(url);
+
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 16),
+                Text('✅ Anonymized DICOM downloaded successfully'),
+              ],
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+
+    } catch (e) {
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Download failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   void _showCAMViewer(BuildContext context) {
