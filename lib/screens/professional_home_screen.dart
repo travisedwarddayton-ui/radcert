@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import '../providers/dicom_provider.dart';
@@ -268,28 +269,104 @@ class _ProfessionalHomeScreenState extends State<ProfessionalHomeScreen> {
 
   Future<void> _pickAndUploadFile(BuildContext context) async {
     try {
+      if (kDebugMode) {
+        debugPrint('🔘 Upload button clicked - opening file picker');
+      }
+      
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['dcm', 'dicom'],
         withData: true,
       );
 
+      if (kDebugMode) {
+        debugPrint('📁 File picker result: ${result != null ? "File selected" : "No file selected"}');
+      }
+
       if (result != null && result.files.isNotEmpty) {
         final file = result.files.first;
         
+        if (kDebugMode) {
+          debugPrint('📄 Selected file: ${file.name} (${file.bytes?.length ?? 0} bytes)');
+        }
+        
         if (file.bytes != null && context.mounted) {
+          if (kDebugMode) {
+            debugPrint('📤 Starting upload process...');
+          }
+          
+          // Show uploading indicator
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Row(
+                  children: [
+                    SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      ),
+                    ),
+                    SizedBox(width: 16),
+                    Text('Uploading DICOM file...'),
+                  ],
+                ),
+                duration: Duration(seconds: 30),
+              ),
+            );
+          }
+          
           await context.read<DicomProvider>().uploadDicomFile(
             fileBytes: file.bytes!,
             fileName: file.name,
           );
+          
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).clearSnackBars();
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Row(
+                  children: [
+                    const Icon(Icons.check_circle, color: Colors.white),
+                    const SizedBox(width: 16),
+                    Text('✅ ${file.name} uploaded successfully'),
+                  ],
+                ),
+                backgroundColor: Colors.green,
+              ),
+            );
+          }
+        } else {
+          if (kDebugMode) {
+            debugPrint('⚠️ File has no bytes or context unmounted');
+          }
+        }
+      } else {
+        if (kDebugMode) {
+          debugPrint('ℹ️ User cancelled file selection');
         }
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      if (kDebugMode) {
+        debugPrint('❌ Upload error: $e');
+        debugPrint('Stack trace: $stackTrace');
+      }
+      
       if (context.mounted) {
+        ScaffoldMessenger.of(context).clearSnackBars();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: $e'),
+            content: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.white),
+                const SizedBox(width: 16),
+                Expanded(child: Text('Upload failed: $e')),
+              ],
+            ),
             backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
           ),
         );
       }
